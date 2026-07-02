@@ -2,12 +2,40 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DeepPartial, Repository } from 'typeorm';
 import { REDIS_PUBLISHER } from '../redis/redis.module';
 import { ServersService } from '../servers/servers.service';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
 import { AlertsService } from '../alerts/alerts.service';
+import type { AlertEvent, DiskMount, MetricPoint, ProcessInfo } from '@server-monitor/shared';
+import type { MetricsIngestJob } from '../ingest/ingest.types';
 import type Redis from 'ioredis';
+
+type NormalizedMetrics = {
+  serverId: string;
+  host?: string;
+  name?: string;
+  version?: string;
+  intervalMs?: number;
+  timestamp: number;
+  cpu: number;
+  memory: number;
+  memoryUsed: number;
+  memoryTotal: number;
+  disk: number;
+  diskUsed: number;
+  diskTotal: number;
+  networkIn: number;
+  networkOut: number;
+  activeProcesses: number;
+  loadAvg: [number, number, number];
+  uptime: number;
+  mounts: DiskMount[];
+  processes: ProcessInfo[];
+  history: MetricPoint[];
+  alerts: AlertEvent[];
+  raw: Record<string, unknown>;
+};
 
 @Processor('metrics-ingest')
 @Injectable()
@@ -24,67 +52,104 @@ export class MetricsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<void> {
-    const data = job.data as Record<string, unknown>;
-    const serverId = data.serverId as string;
+  async process(job: Job<MetricsIngestJob>): Promise<void> {
+    const data = this.normalize(job.data);
+    const serverId = data.serverId;
     if (!serverId) return;
-    const intervalMs =
-      data.intervalMs != null ? Number(data.intervalMs) : undefined;
-    const agentVersion = data.version as string | undefined;
 
-    await this.servers.register(
-      serverId,
-      (data.host as string) || undefined,
-      (data.name as string) || undefined,
-      intervalMs,
-      agentVersion,
-    );
+    await this.servers.register(serverId, data.host, data.name, data.intervalMs, data.version);
 
-    if (this.metricRepo) {
-      try {
-        await this.metricRepo.save({
-          serverId,
-          cpu: (data.cpu as number) || 0,
-          memory: (data.memory as number) || 0,
-          memoryUsed: (data.memoryUsed as number) || 0,
-          memoryTotal: (data.memoryTotal as number) || 0,
-          disk: (data.disk as number) || 0,
-          diskUsed: (data.diskUsed as number) || 0,
-          diskTotal: (data.diskTotal as number) || 0,
-          networkIn: (data.networkIn as number) || 0,
-          networkOut: (data.networkOut as number) || 0,
-          activeProcesses: (data.activeProcesses as number) || 0,
-          loadAvg: (data.loadAvg as number[]) || [],
-          uptime: (data.uptime as number) || 0,
-          mounts: (data.mounts as Record<string, unknown>[]) || [],
-          processes: (data.processes as Record<string, unknown>[]) || [],
-          history: (data.history as Record<string, unknown>[]) || [],
-          alerts: (data.alerts as Record<string, unknown>[]) || [],
-          raw: data,
-          timestamp: new Date((data.timestamp as number) || Date.now()),
-        });
-      } catch (e) {
-        this.logger.warn(
-          `DB save failed for ${serverId}: ${(e as Error).message}`,
-        );
-      }
+    await this.persistSnapshot(data);
+
+    await this.evaluateAlerts(data);
+
+    await this.publishStats(data);
+  }
+
+  private normalize(data: MetricsIngestJob): NormalizedMetrics {
+    return {
+      serverId: data.serverId,
+      host: data.host,
+      name: data.name,
+      version: data.version,
+      intervalMs: data.intervalMs,
+      timestamp: data.timestamp ?? Date.now(),
+      cpu: this.asNumber(data.cpu),
+      memory: this.asNumber(data.memory),
+      memoryUsed: this.asNumber(data.memoryUsed),
+      memoryTotal: this.asNumber(data.memoryTotal),
+      disk: this.asNumber(data.disk),
+      diskUsed: this.asNumber(data.diskUsed),
+      diskTotal: this.asNumber(data.diskTotal),
+      networkIn: this.asNumber(data.networkIn),
+      networkOut: this.asNumber(data.networkOut),
+      activeProcesses: this.asNumber(data.activeProcesses),
+      loadAvg: this.asLoadAvg(data.loadAvg),
+      uptime: this.asNumber(data.uptime),
+      mounts: Array.isArray(data.mounts) ? (data.mounts as DiskMount[]) : [],
+      processes: Array.isArray(data.processes) ? (data.processes as ProcessInfo[]) : [],
+      history: Array.isArray(data.history) ? (data.history as MetricPoint[]) : [],
+      alerts: Array.isArray(data.alerts) ? (data.alerts as AlertEvent[]) : [],
+      raw: data.raw,
+    };
+  }
+
+  private async persistSnapshot(data: NormalizedMetrics): Promise<void> {
+    if (!this.metricRepo) return;
+
+    try {
+      const snapshot: DeepPartial<MetricSnapshotEntity> = {
+        serverId: data.serverId,
+        cpu: data.cpu,
+        memory: data.memory,
+        memoryUsed: data.memoryUsed,
+        memoryTotal: data.memoryTotal,
+        disk: data.disk,
+        diskUsed: data.diskUsed,
+        diskTotal: data.diskTotal,
+        networkIn: data.networkIn,
+        networkOut: data.networkOut,
+        activeProcesses: data.activeProcesses,
+        loadAvg: data.loadAvg,
+        uptime: data.uptime,
+        mounts: data.mounts as unknown as Record<string, unknown>[],
+        processes: data.processes as unknown as Record<string, unknown>[],
+        history: data.history as unknown as Record<string, unknown>[],
+        alerts: data.alerts as unknown as Record<string, unknown>[],
+        raw: data.raw,
+        timestamp: new Date(data.timestamp),
+      };
+      await this.metricRepo.save(snapshot);
+    } catch (e) {
+      this.logger.warn(`DB save failed for ${data.serverId}: ${(e as Error).message}`);
     }
+  }
 
-    // Evaluate metric thresholds and create alerts (backend-side, configurable via settings)
-    if (this.alertsService) {
-      try {
-        const cpu = (data.cpu as number) || 0;
-        const memory = (data.memory as number) || 0;
-        const disk = (data.disk as number) || 0;
-        await this.alertsService.evaluateAndCreate(serverId, cpu, memory, disk);
-      } catch (e) {
-        this.logger.warn(
-          `Alert evaluation failed for ${serverId}: ${(e as Error).message}`,
-        );
-      }
+  private async evaluateAlerts(data: NormalizedMetrics): Promise<void> {
+    if (!this.alertsService) return;
+
+    try {
+      await this.alertsService.evaluateAndCreate(data.serverId, data.cpu, data.memory, data.disk);
+    } catch (e) {
+      this.logger.warn(`Alert evaluation failed for ${data.serverId}: ${(e as Error).message}`);
     }
+  }
 
-    const channel = `stats:${serverId}`;
+  private async publishStats(data: NormalizedMetrics): Promise<void> {
+    const channel = `stats:${data.serverId}`;
     await this.redisPub.publish(channel, JSON.stringify(data));
+  }
+
+  private asNumber(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  }
+
+  private asLoadAvg(value: unknown): [number, number, number] {
+    if (!Array.isArray(value)) return [0, 0, 0];
+    return [this.asNumber(value[0]), this.asNumber(value[1]), this.asNumber(value[2])] as [
+      number,
+      number,
+      number,
+    ];
   }
 }

@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { NotificationEntity } from '../database/entities/notification.entity';
@@ -12,6 +13,7 @@ export class NotificationsService {
     @InjectRepository(NotificationEntity)
     private readonly notificationRepo: Repository<NotificationEntity>,
     private readonly settingsService: SettingsService,
+    private readonly configService: ConfigService,
   ) {}
 
   async findAll(params: {
@@ -119,7 +121,7 @@ export class NotificationsService {
 
   private async sendWebhook(notification: NotificationEntity): Promise<void> {
     try {
-      const url = notification.destination || process.env.WEBHOOK_DEFAULT_URL;
+      const url = notification.destination || this.configService.get<string>('WEBHOOK_DEFAULT_URL');
       if (!url) {
         this.logger.warn('No webhook URL configured');
         await this.markFailed(notification.id, 'No webhook URL');
@@ -151,7 +153,8 @@ export class NotificationsService {
 
   private async sendDiscord(notification: NotificationEntity): Promise<void> {
     try {
-      const url = notification.destination || process.env.NOTIFICATION_DISCORD_WEBHOOK;
+      const url =
+        notification.destination || this.configService.get<string>('NOTIFICATION_DISCORD_WEBHOOK');
       if (!url) {
         this.logger.warn('Discord webhook not configured');
         await this.markFailed(notification.id, 'Discord webhook not configured');
@@ -204,8 +207,8 @@ export class NotificationsService {
 
   private async sendTelegram(notification: NotificationEntity): Promise<void> {
     try {
-      const botToken = process.env.TELEGRAM_BOT_TOKEN;
-      const chatId = notification.destination || process.env.TELEGRAM_CHAT_ID;
+      const botToken = this.configService.get<string>('TELEGRAM_BOT_TOKEN');
+      const chatId = notification.destination || this.configService.get<string>('TELEGRAM_CHAT_ID');
       if (!botToken || !chatId) {
         this.logger.warn('Telegram not configured');
         await this.markFailed(notification.id, 'Telegram not configured');
@@ -257,10 +260,10 @@ export class NotificationsService {
     const email = await read('notification.email');
     if (email) {
       destinations.push({ type: 'email', destination: email });
-    } else if (process.env.NOTIFICATION_EMAIL) {
+    } else if (this.configService.get<string>('NOTIFICATION_EMAIL')) {
       destinations.push({
         type: 'email',
-        destination: process.env.NOTIFICATION_EMAIL,
+        destination: this.configService.get<string>('NOTIFICATION_EMAIL') || undefined,
       });
     }
 
@@ -268,10 +271,10 @@ export class NotificationsService {
     const webhook = await read('notification.webhook');
     if (webhook) {
       destinations.push({ type: 'webhook', destination: webhook });
-    } else if (process.env.WEBHOOK_URL) {
+    } else if (this.configService.get<string>('WEBHOOK_URL')) {
       destinations.push({
         type: 'webhook',
-        destination: process.env.WEBHOOK_URL,
+        destination: this.configService.get<string>('WEBHOOK_URL') || undefined,
       });
     }
 
@@ -279,10 +282,10 @@ export class NotificationsService {
     const discord = await read('notification.discord');
     if (discord) {
       destinations.push({ type: 'discord', destination: discord });
-    } else if (process.env.NOTIFICATION_DISCORD_WEBHOOK) {
+    } else if (this.configService.get<string>('NOTIFICATION_DISCORD_WEBHOOK')) {
       destinations.push({
         type: 'discord',
-        destination: process.env.NOTIFICATION_DISCORD_WEBHOOK,
+        destination: this.configService.get<string>('NOTIFICATION_DISCORD_WEBHOOK') || undefined,
       });
     }
 
@@ -291,10 +294,13 @@ export class NotificationsService {
     const telegramChat = await read('notification.telegram.chat_id');
     if (telegramBot && telegramChat) {
       destinations.push({ type: 'telegram', destination: telegramChat });
-    } else if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+    } else if (
+      this.configService.get<string>('TELEGRAM_BOT_TOKEN') &&
+      this.configService.get<string>('TELEGRAM_CHAT_ID')
+    ) {
       destinations.push({
         type: 'telegram',
-        destination: process.env.TELEGRAM_CHAT_ID,
+        destination: this.configService.get<string>('TELEGRAM_CHAT_ID') || undefined,
       });
     }
 

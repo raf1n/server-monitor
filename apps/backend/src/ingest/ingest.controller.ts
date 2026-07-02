@@ -9,6 +9,7 @@ import {
   PayloadTooLargeException,
   BadRequestException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -19,22 +20,22 @@ import { Public } from '../auth/public.decorator';
 import { INGEST_QUEUE } from '../workers/workers.module';
 import { ApiKeysService } from '../api-keys/api-keys.service';
 import { IngestDataDto } from '../dtos/ingest.dto';
+import { buildMetricsIngestJob, MetricsIngestJob } from './ingest.types';
 
 @Public()
 @Throttle({ default: { limit: 300, ttl: 60_000 } })
 @Controller('ingest')
 export class IngestController {
   constructor(
-    @InjectQueue(INGEST_QUEUE) private readonly ingestQueue: Queue,
+    @InjectQueue(INGEST_QUEUE)
+    private readonly ingestQueue: Queue<MetricsIngestJob>,
     private readonly apiKeys: ApiKeysService,
+    private readonly configService: ConfigService,
   ) {}
 
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
-  async ingest(
-    @Body() rawBody: Record<string, unknown>,
-    @Headers('x-api-key') apiKey: string,
-  ) {
+  async ingest(@Body() rawBody: Record<string, unknown>, @Headers('x-api-key') apiKey: string) {
     const serialized = JSON.stringify(rawBody);
     if (serialized.length > 1024 * 100) {
       throw new PayloadTooLargeException('Payload exceeds 100KB limit');
@@ -56,9 +57,13 @@ export class IngestController {
     }
 
     // Check master key first (env var)
-    const masterKey = process.env.AGENT_API_KEY;
-    if (masterKey && apiKey.length === masterKey.length && timingSafeEqual(Buffer.from(apiKey), Buffer.from(masterKey))) {
-      await this.ingestQueue.add('metrics', rawBody, {
+    const masterKey = this.configService.get<string>('AGENT_API_KEY');
+    if (
+      masterKey &&
+      apiKey.length === masterKey.length &&
+      timingSafeEqual(Buffer.from(apiKey), Buffer.from(masterKey))
+    ) {
+      await this.ingestQueue.add('metrics', buildMetricsIngestJob(dto, rawBody), {
         removeOnComplete: { age: 3600 },
       });
       return { accepted: true };
@@ -71,7 +76,7 @@ export class IngestController {
       if (result.serverId && dto.serverId && dto.serverId !== result.serverId) {
         throw new UnauthorizedException('API key is not authorized for this server');
       }
-      await this.ingestQueue.add('metrics', rawBody, {
+      await this.ingestQueue.add('metrics', buildMetricsIngestJob(dto, rawBody), {
         removeOnComplete: { age: 3600 },
       });
       return { accepted: true };

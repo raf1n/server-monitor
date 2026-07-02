@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { ServerEntity } from '../database/entities/server.entity';
@@ -20,8 +21,7 @@ export class ServersService implements OnModuleDestroy {
   private memory = new Map<string, DynamicServer>();
   private staleInterval: ReturnType<typeof setInterval>;
   private dbOk = true;
-  private readonly demoServersEnabled =
-    process.env.ENABLE_DEMO_SERVERS === 'true' || process.env.NODE_ENV !== 'production';
+  private readonly demoServersEnabled: boolean;
 
   private staticServers = [
     {
@@ -59,7 +59,12 @@ export class ServersService implements OnModuleDestroy {
   constructor(
     @InjectRepository(ServerEntity)
     private readonly serverRepo: Repository<ServerEntity>,
+    private readonly configService: ConfigService,
   ) {
+    this.demoServersEnabled =
+      this.configService.get<string>('ENABLE_DEMO_SERVERS') === 'true' ||
+      this.configService.get<string>('NODE_ENV') !== 'production';
+
     if (this.demoServersEnabled) {
       for (const s of this.staticServers) {
         this.memory.set(s.id, { ...s, status: 'offline', lastSeen: 0 });
@@ -165,14 +170,16 @@ export class ServersService implements OnModuleDestroy {
         agentIntervalMs?: number;
         agentVersion?: string;
       }
-      >();
+    >();
     if (this.demoServersEnabled) {
       for (const s of this.staticServers) {
         const dyn = this.memory.get(s.id);
         merged.set(s.id, {
           ...s,
           status: dyn
-            ? (now - dyn.lastSeen > 30_000 ? 'offline' : dyn.status)
+            ? now - dyn.lastSeen > 30_000
+              ? 'offline'
+              : dyn.status
             : ('offline' as const),
           agentIntervalMs: dyn?.intervalMs,
           agentVersion: dyn?.agentVersion,

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
 import { MetricsProcessor } from './metrics.processor';
@@ -10,17 +11,20 @@ export const INGEST_QUEUE = 'metrics-ingest';
 
 @Module({
   imports: [
-    BullModule.forRoot({
-      connection: {
-        host: process.env.REDIS_HOST || 'localhost',
-        port: Number(process.env.REDIS_PORT) || 6379,
-        password: process.env.REDIS_PASSWORD || undefined,
-      },
-      defaultJobOptions: {
-        removeOnComplete: { age: 3600 },
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2000 },
-      },
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        connection: {
+          host: config.get<string>('REDIS_HOST', 'localhost'),
+          port: Number(config.get<string>('REDIS_PORT', '6379')) || 6379,
+          password: config.get<string>('REDIS_PASSWORD') || undefined,
+        },
+        defaultJobOptions: {
+          removeOnComplete: { age: 3600 },
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 2000 },
+        },
+      }),
     }),
     BullModule.registerQueue({ name: INGEST_QUEUE }),
     TypeOrmModule.forFeature([MetricSnapshotEntity]),
