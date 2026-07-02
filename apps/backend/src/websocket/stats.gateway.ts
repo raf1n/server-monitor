@@ -4,8 +4,10 @@ import {
   SubscribeMessage,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
 } from '@nestjs/websockets';
 import { Inject, OnModuleInit, Logger, UseGuards } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
 import * as jwt from 'jsonwebtoken';
 import { REDIS_SUBSCRIBER } from '../redis/redis.module';
@@ -19,21 +21,31 @@ interface JwtPayload {
 }
 
 @WebSocketGateway({
-  cors: {
-    origin: process.env.CORS_ORIGIN || 'http://localhost:5173',
-    credentials: true,
-  },
   transports: ['websocket'],
 })
 export class StatsGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit
+  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnGatewayInit
 {
   private readonly logger = new Logger(StatsGateway.name);
 
   @WebSocketServer()
   server!: Server;
 
-  constructor(@Inject(REDIS_SUBSCRIBER) private readonly redisSub: Redis) {}
+  constructor(
+    @Inject(REDIS_SUBSCRIBER) private readonly redisSub: Redis,
+    private readonly configService: ConfigService,
+  ) {}
+
+  afterInit(server: Server) {
+    const cors = {
+      origin: this.configService.get<string>('CORS_ORIGIN', 'http://localhost:5173'),
+      credentials: true,
+    };
+    (server as any).opts = { ...(server as any).opts, cors };
+    if ((server as any).engine?.opts) {
+      (server as any).engine.opts.cors = cors;
+    }
+  }
 
   onModuleInit() {
     this.redisSub.psubscribe('stats:*', (err) => {
@@ -93,7 +105,7 @@ export class StatsGateway
       client.disconnect();
       return;
     }
-    const jwtSecret = process.env.JWT_SECRET;
+    const jwtSecret = this.configService.get<string>('JWT_SECRET');
     if (!jwtSecret) {
       this.logger.error(`Client ${client.id} disconnected — JWT_SECRET not set`);
       client.disconnect();

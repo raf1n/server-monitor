@@ -1,4 +1,5 @@
 import { Controller, Get, Res, Header, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Response } from 'express';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
@@ -10,9 +11,10 @@ export class AgentDistributionController {
   private readonly agentDistDir: string;
   private readonly logger = new Logger(AgentDistributionController.name);
 
-  constructor() {
+  constructor(private readonly configService: ConfigService) {
     this.agentDistDir =
-      process.env.AGENT_DIST_DIR || join(__dirname, '..', '..', '..', 'agent', 'dist');
+      this.configService.get<string>('AGENT_DIST_DIR') ||
+      join(__dirname, '..', '..', '..', 'agent', 'dist');
   }
 
   @Get('agent.js')
@@ -33,7 +35,7 @@ export class AgentDistributionController {
     try {
       let file = await readFile(join(this.agentDistDir, 'install.sh'), 'utf-8');
       const baseUrl =
-        process.env.PUBLIC_BASE_URL ||
+        this.configService.get<string>('PUBLIC_BASE_URL') ||
         'http://localhost:3300';
       file = file.replace(/__BACKEND_URL__/g, baseUrl);
       res.send(file);

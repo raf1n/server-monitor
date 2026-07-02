@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { UserEntity } from './entities/user.entity';
@@ -11,7 +12,10 @@ export class DatabaseInitService implements OnModuleInit {
     return this.dataSource.getRepository(UserEntity);
   }
 
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly configService: ConfigService,
+  ) {}
 
   async onModuleInit() {
     try {
@@ -35,7 +39,9 @@ export class DatabaseInitService implements OnModuleInit {
   private async setupHypertables() {
     await this.ensureInitialized();
 
-    const retentionDays = Number(process.env.METRICS_RETENTION_DAYS) || 7;
+    const retentionDays = Number(
+      this.configService.get<string>('METRICS_RETENTION_DAYS', '7'),
+    ) || 7;
 
     const hypertables = [{ table: 'metric_snapshots', column: 'timestamp' }];
 
@@ -74,8 +80,8 @@ export class DatabaseInitService implements OnModuleInit {
   private async seedAdminUser() {
     const count = await this.userRepo.count();
     if (count === 0) {
-      const username = process.env.ADMIN_USERNAME || 'admin';
-      const password = process.env.ADMIN_PASSWORD;
+      const username = this.configService.get<string>('ADMIN_USERNAME', 'admin');
+      const password = this.configService.get<string>('ADMIN_PASSWORD');
       if (!password) {
         this.logger.error('ADMIN_PASSWORD environment variable is required when no users exist.');
         throw new Error('ADMIN_PASSWORD is required');

@@ -11,6 +11,7 @@ import {
   ForbiddenException,
   UseGuards,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
@@ -21,13 +22,16 @@ import { RegisterUserDto, UpdateProfileDto } from '../dtos/users.dto';
 export class UsersController {
   private readonly logger = new Logger(UsersController.name);
 
-  constructor(private readonly users: UsersService) {}
+  constructor(
+    private readonly users: UsersService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Public()
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
   async register(@Body() body: RegisterUserDto) {
-    const allowRegistration = process.env.ALLOW_REGISTRATION === 'true';
+    const allowRegistration = this.configService.get<string>('ALLOW_REGISTRATION') === 'true';
     if (!allowRegistration) {
       throw new ForbiddenException(
         'Registration is disabled. Ask an admin to create your account.',

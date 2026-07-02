@@ -9,14 +9,13 @@ import {
   Req,
   Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
 import { Public } from './public.decorator';
 import { AuthService } from './auth.service';
 import { LoginDto } from '../dtos/auth.dto';
 import { UsersService } from '../users/users.service';
-
-const isProd = process.env.NODE_ENV === 'production';
 
 @Controller('auth')
 export class AuthController {
@@ -25,6 +24,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly users: UsersService,
+    private readonly configService: ConfigService,
   ) {}
 
   @Public()
@@ -33,6 +33,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async login(@Body() body: LoginDto, @Res({ passthrough: true }) res: Response) {
     const { accessToken } = await this.auth.login(body.username, body.password);
+    const isProd = this.configService.get<string>('NODE_ENV') === 'production';
 
     res.cookie('token', accessToken, {
       httpOnly: true,
