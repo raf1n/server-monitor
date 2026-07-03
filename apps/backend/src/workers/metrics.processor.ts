@@ -37,7 +37,7 @@ type NormalizedMetrics = {
   raw: Record<string, unknown>;
 };
 
-@Processor('metrics-ingest')
+@Processor('metrics-ingest', { concurrency: 5 })
 @Injectable()
 export class MetricsProcessor extends WorkerHost {
   private readonly logger = new Logger(MetricsProcessor.name);

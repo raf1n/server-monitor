@@ -6,6 +6,17 @@ import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 
+const logger = new Logger('Main');
+
+process.on('uncaughtException', (err) => {
+  logger.error('Uncaught exception — exiting', err.stack);
+  process.exit(1);
+});
+
+process.on('unhandledRejection', (reason) => {
+  logger.error('Unhandled rejection', reason instanceof Error ? reason.stack : String(reason));
+});
+
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);

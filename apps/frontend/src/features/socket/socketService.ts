@@ -10,6 +10,7 @@ const SOCKET_URL: string | undefined = import.meta.env.VITE_SOCKET_URL;
 
 let socket: Socket | null = null;
 let demoTimer: ReturnType<typeof setInterval> | null = null;
+let subscribedServerId: string | null = null;
 
 function cleanup() {
   if (demoTimer) {
@@ -54,6 +55,8 @@ export function connect(dispatch: any, getState: () => any) {
 
   dispatch(setConnection("connecting"));
 
+  subscribedServerId = selectedId;
+
   socket = io(SOCKET_URL, {
     transports: ["websocket"],
     reconnection: true,
@@ -64,7 +67,9 @@ export function connect(dispatch: any, getState: () => any) {
 
   socket.on("connect", () => {
     dispatch(setConnection("connected"));
-    socket!.emit("subscribe", { serverId: selectedId });
+    if (subscribedServerId) {
+      socket!.emit("subscribe", { serverId: subscribedServerId });
+    }
   });
 
   socket.on("disconnect", () => {
@@ -117,6 +122,13 @@ export function switchRoom(serverId: string, dispatch: any, getState: () => any)
     connect(dispatch, getState);
     return;
   }
+
+  if (socket?.connected && subscribedServerId && subscribedServerId !== serverId) {
+    socket.emit("unsubscribe", { serverId: subscribedServerId });
+  }
+
+  subscribedServerId = serverId;
+
   if (socket?.connected) {
     socket.emit("subscribe", { serverId });
   }

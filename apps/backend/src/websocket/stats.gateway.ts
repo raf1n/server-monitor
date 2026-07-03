@@ -47,7 +47,7 @@ export class StatsGateway
     }
   }
 
-  onModuleInit() {
+  private setupRedisSubscription() {
     this.redisSub.psubscribe('stats:*', (err) => {
       if (err) {
         this.logger.error('Redis psubscribe error:', err);
@@ -55,6 +55,10 @@ export class StatsGateway
       }
       this.logger.log('Subscribed to stats:* on Redis');
     });
+  }
+
+  onModuleInit() {
+    this.setupRedisSubscription();
 
     this.redisSub.on(
       'pmessage',
@@ -73,6 +77,19 @@ export class StatsGateway
         }
       },
     );
+
+    this.redisSub.on('reconnect', () => {
+      this.logger.warn('Redis subscriber reconnected — re-subscribing to stats:*');
+      this.setupRedisSubscription();
+    });
+
+    this.redisSub.on('error', (err) => {
+      this.logger.error(`Redis subscriber error: ${err.message}`);
+    });
+
+    this.redisSub.on('end', () => {
+      this.logger.warn('Redis subscriber connection ended');
+    });
   }
 
   emitAlert(
