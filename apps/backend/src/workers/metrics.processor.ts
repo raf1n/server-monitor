@@ -119,6 +119,7 @@ export class MetricsProcessor extends WorkerHost {
         mounts: data.mounts as unknown as Record<string, unknown>[],
         processes: data.processes as unknown as Record<string, unknown>[],
         containers: data.containers as unknown as Record<string, unknown>[],
+        ports: data.ports as unknown as Record<string, unknown>[],
         history: data.history as unknown as Record<string, unknown>[],
         alerts: data.alerts as unknown as Record<string, unknown>[],
         raw: data.raw,

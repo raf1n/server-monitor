@@ -5,6 +5,7 @@ import { useAppSelector } from "@/store";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { useGetPortsQuery } from "@/features/stats/statsApi";
 import { PortsTable } from "@/components/dashboard/ports-table";
 
 export function PortsPage() {
@@ -13,8 +14,14 @@ export function PortsPage() {
   const serverId = useAppSelector(selectSelectedId);
   const settings = useAppSelector(selectSettings);
   const compactMode = settings.compactMode;
+  const isLive = import.meta.env.VITE_API_URL !== undefined;
 
-  const ports = stats?.ports ?? [];
+  const { data: apiPorts = [] } = useGetPortsQuery(
+    { serverId: serverId! },
+    { skip: !isLive || !serverId },
+  );
+
+  const ports = stats?.ports ?? apiPorts;
 
   const totalCount = ports.length;
   const privilegedCount = ports.filter((p) => p.localPort < 1024).length;

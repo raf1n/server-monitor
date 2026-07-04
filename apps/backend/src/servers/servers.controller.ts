@@ -28,6 +28,21 @@ export class ServersController {
     return this.servers.getAll();
   }
 
+  @Get(':serverId/ports')
+  async getPorts(@Param('serverId') serverId: string) {
+    if (!this.metricRepo) return [];
+    try {
+      const snapshot = await this.metricRepo.findOne({
+        where: { serverId },
+        order: { timestamp: 'DESC' },
+      });
+      return snapshot?.ports || [];
+    } catch (err) {
+      this.logger.error(`Failed to fetch ports for ${serverId}: ${(err as Error).message}`);
+      return [];
+    }
+  }
+
   @Get(':serverId/containers')
   async getContainers(@Param('serverId') serverId: string) {
     if (!this.metricRepo) return [];

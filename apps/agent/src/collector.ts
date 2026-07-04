@@ -1,5 +1,7 @@
 import si from "systeminformation";
 import os from "os";
+import { exec } from "child_process";
+import { promisify } from "util";
 import type {
   ServerStats,
   DiskMount,
@@ -43,6 +45,18 @@ const PHYSICAL_FS_TYPES = new Set([
   "exfat",
   "fuseblk",
 ]);
+
+const execAsync = promisify(exec);
+
+async function resolveProcessName(pid: number | null): Promise<string> {
+  if (pid === null || pid <= 0) return "";
+  try {
+    const { stdout } = await execAsync(`ps -p ${pid} -o comm=`, { timeout: 3000 });
+    return stdout.trim();
+  } catch {
+    return "";
+  }
+}
 
 export class Collector {
   private history: MetricPoint[] = [];
@@ -166,16 +180,19 @@ export class Collector {
       };
     });
 
-    const ports: PortInfo[] = netConns
-      .filter((c) => c.state === "LISTEN")
-      .map((c) => ({
-        localPort: Number(c.localPort) || 0,
-        localAddress: c.localAddress || "0.0.0.0",
-        protocol: c.protocol || "tcp",
-        state: c.state,
-        pid: c.pid ?? null,
-        process: c.process || "",
-      }))
+    const ports: PortInfo[] = await Promise.all(
+      netConns
+        .filter((c) => c.state === "LISTEN")
+        .map(async (c) => ({
+          localPort: Number(c.localPort) || 0,
+          localAddress: c.localAddress || "0.0.0.0",
+          protocol: c.protocol || "tcp",
+          state: c.state,
+          pid: c.pid ?? null,
+          process: c.process || (await resolveProcessName(c.pid ?? null)),
+        })),
+    );
+    const sortedPorts = ports
       .filter((p) => p.localPort > 0)
       .sort((a, b) => a.localPort - b.localPort);
 
@@ -202,7 +219,7 @@ export class Collector {
       processes: allProcesses,
       containers,
       history: this.history,
-      ports,
+      ports: sortedPorts,
       alerts: [],
     };
   }

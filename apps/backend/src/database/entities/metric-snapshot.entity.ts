@@ -62,6 +62,9 @@ export class MetricSnapshotEntity {
   containers!: Record<string, unknown>[];
 
   @Column('jsonb', { nullable: true })
+  ports!: Record<string, unknown>[];
+
+  @Column('jsonb', { nullable: true })
   raw!: Record<string, unknown>;
 
   @Column({ type: 'timestamptz' })

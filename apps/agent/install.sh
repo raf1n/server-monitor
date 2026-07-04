@@ -110,6 +110,12 @@ prompt() {
   printf -v "${__var}" '%s' "${__input}"
 }
 
+# ── check root ────────────────────────────────
+
+if [[ "$(id -u)" -ne 0 ]]; then
+  fatal "This script must be run as root. Use: sudo bash install.sh"
+fi
+
 # ── detect OS ─────────────────────────────────
 
 OS="$(uname -s)"
