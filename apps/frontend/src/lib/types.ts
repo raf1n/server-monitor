@@ -4,6 +4,7 @@ export type {
   ProcessStatus,
   ServerInfo,
   ProcessInfo,
+  ContainerStats,
   DiskMount,
   AlertEvent,
   MetricPoint,

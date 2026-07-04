@@ -1,3 +1,22 @@
+export interface ContainerStats {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  status: string;
+  cpuPercent: number;
+  memoryUsage: number;
+  memoryLimit: number;
+  memoryPercent: number;
+  networkRx: number;
+  networkTx: number;
+  blockRead: number;
+  blockWrite: number;
+  restartCount: number;
+  ports: string[];
+  composeProject?: string;
+}
+
 export type ServerStatus = "online" | "offline" | "degraded";
 
 export type Severity = "critical" | "warning" | "info";
@@ -83,6 +102,7 @@ export interface ServerStats {
   uptime: number;
   mounts: DiskMount[];
   processes: ProcessInfo[];
+  containers?: ContainerStats[];
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];

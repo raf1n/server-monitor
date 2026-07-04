@@ -1,6 +1,6 @@
 # Server Monitor Agent
 
-Lightweight system monitoring agent for Linux/macOS. Collects CPU, memory, disk, network, and process metrics and sends them to a central Server Monitor backend every N seconds.
+Lightweight system monitoring agent for Linux/macOS. Collects CPU, memory, disk, network, processes, and Docker container metrics and sends them to a central Server Monitor backend every N seconds.
 
 ## Quick Install
 
@@ -36,6 +36,7 @@ All config can be set via environment variables or CLI flags:
 - Node.js 18+
 - Linux (systemd) or macOS
 - `ps` command (standard on all systems)
+- Docker socket (`/var/run/docker.sock`) — optional, for container monitoring
 - PM2 (optional — for PM2 process monitoring)
 
 ## Service Management (Linux)

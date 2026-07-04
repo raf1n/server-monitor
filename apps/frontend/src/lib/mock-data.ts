@@ -1,4 +1,5 @@
 import type {
+  ContainerStats,
   ProcessInfo,
   ServerInfo,
   ServerStats,
@@ -81,6 +82,14 @@ const SYS_NAMES = [
   { name: "containerd", pid: 1802 },
   { name: "dockerd", pid: 1899 },
   { name: "prometheus", pid: 2210 },
+];
+
+const CONTAINER_DATA: Array<Omit<ContainerStats, "cpuPercent" | "memoryUsage" | "memoryLimit" | "memoryPercent" | "networkRx" | "networkTx" | "blockRead" | "blockWrite">> = [
+  { id: "a1b2c3d4e5f6", name: "api-gateway", image: "nginx:1.25", state: "running", status: "Up 3 days", restartCount: 0, ports: ["0.0.0.0:80->80/tcp", "0.0.0.0:443->443/tcp"], composeProject: "web" },
+  { id: "b2c3d4e5f6a7", name: "redis-cache", image: "redis:7-alpine", state: "running", status: "Up 3 days", restartCount: 0, ports: ["6379/tcp"], composeProject: "web" },
+  { id: "c3d4e5f6a7b8", name: "postgres", image: "postgres:16", state: "running", status: "Up 3 days", restartCount: 0, ports: ["5432/tcp"], composeProject: "db" },
+  { id: "d4e5f6a7b8c9", name: "worker-queue", image: "node:22-alpine", state: "running", status: "Up 12 hours", restartCount: 1, ports: [], composeProject: "workers" },
+  { id: "e5f6a7b8c9d0", name: "cron-jobs", image: "node:22-alpine", state: "exited", status: "Exited (0) 2 hours ago", restartCount: 0, ports: [], composeProject: "workers" },
 ];
 
 function clamp(n: number, min = 0, max = 100): number {
@@ -254,6 +263,18 @@ export function generateDemoStats(
   const diskTotal = 500 * 1024 * 1024 * 1024;
   const processes = makeDemoProcesses(cpu);
 
+  const containers: ContainerStats[] = CONTAINER_DATA.map((c) => ({
+    ...c,
+    cpuPercent: c.state === "running" ? Math.round(Math.random() * 15 * 10) / 10 : 0,
+    memoryUsage: c.state === "running" ? Math.floor(Math.random() * 512 + 64) * 1024 * 1024 : 0,
+    memoryLimit: 512 * 1024 * 1024,
+    memoryPercent: c.state === "running" ? Math.round(Math.random() * 60 * 10) / 10 : 0,
+    networkRx: c.state === "running" ? Math.floor(Math.random() * 1000000) : 0,
+    networkTx: c.state === "running" ? Math.floor(Math.random() * 500000) : 0,
+    blockRead: c.state === "running" ? Math.floor(Math.random() * 50000) : 0,
+    blockWrite: c.state === "running" ? Math.floor(Math.random() * 30000) : 0,
+  }));
+
   return {
     serverId: server.id,
     intervalMs,
@@ -280,6 +301,7 @@ export function generateDemoStats(
       { mount: "/home", used: 45, total: 100 },
     ],
     processes,
+    containers,
     ports: [
       {
         localPort: 80,
@@ -385,6 +407,7 @@ export function nextDemoTick(prev: ServerStats): ServerStats {
     loadAvg: [cpu / 4, cpu / 6, cpu / 8] as [number, number, number],
     history,
     processes,
+    containers: prev.containers,
     ports: prev.ports,
     alerts: prev.alerts,
   };

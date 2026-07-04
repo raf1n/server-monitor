@@ -1,7 +1,9 @@
 import type {
   AlertEvent,
+  ContainerStats,
   DiskMount,
   MetricPoint,
+  PortInfo,
   ProcessInfo,
   ServerStats,
 } from '@server-monitor/shared';
@@ -11,6 +13,8 @@ export interface MetricsIngestJob extends Partial<Omit<ServerStats, 'serverId'>>
   raw: Record<string, unknown>;
   mounts?: DiskMount[];
   processes?: ProcessInfo[];
+  containers?: ContainerStats[];
+  ports?: PortInfo[];
   history?: MetricPoint[];
   alerts?: AlertEvent[];
 }
@@ -53,6 +57,8 @@ export function buildMetricsIngestJob(
     uptime: asNumber(dto.uptime),
     mounts: asArray<DiskMount>(rawBody.mounts),
     processes: asArray<ProcessInfo>(rawBody.processes),
+    containers: asArray<ContainerStats>(rawBody.containers),
+    ports: asArray<PortInfo>(rawBody.ports),
     history: asArray<MetricPoint>(rawBody.history),
     alerts: asArray<AlertEvent>(rawBody.alerts),
     raw: rawBody,

@@ -2,7 +2,7 @@
 
 Real-time server monitoring and observability platform — lightweight, self-hosted, inspired by Datadog.
 
-Collects CPU, memory, disk, network, ports, and process metrics from multiple servers via a lightweight agent, streams them through a NestJS backend with Redis queueing and TimescaleDB storage, and visualizes everything in a real-time React dashboard.
+Collects CPU, memory, disk, network, ports, processes, and Docker container metrics from multiple servers via a lightweight agent, streams them through a NestJS backend with Redis queueing and TimescaleDB storage, and visualizes everything in a real-time React dashboard.
 
 ## Architecture
 
@@ -119,7 +119,7 @@ server-monitor/
 │   ├── agent/          # Server-side metrics collector
 │   │   └── src/
 │   │       ├── index.ts           # Entry point, CLI args
-│   │       ├── collector.ts       # Metric + port collection
+│   │       ├── collector.ts       # Metric + port + Docker container collection
 │   │       ├── sender.ts          # HTTP POST to backend (retry + buffer)
 │   │       ├── system-collector.ts# OS process collection
 │   │       └── pm2-collector.ts   # PM2 process collection
@@ -282,6 +282,7 @@ Thresholds are served to the dashboard via `GET /alerts/thresholds` for real-tim
 | `GET`   | `/servers/:id/metrics`        | Historical metric points (interval-aware sampling) |
 | `GET`   | `/servers/:id/metrics/latest` | Latest raw snapshot (full ServerStats)             |
 | `GET`   | `/servers/:id/processes`      | Latest process snapshot                            |
+| `GET`   | `/servers/:id/containers`     | Latest container stats snapshot                    |
 | `GET`   | `/alerts`                     | List alerts (filterable)                           |
 | `PATCH` | `/alerts/:id/acknowledge`     | Acknowledge an alert                               |
 | `PATCH` | `/alerts/acknowledge-all`     | Acknowledge all alerts                             |
@@ -311,7 +312,7 @@ Thresholds are served to the dashboard via `GET /alerts/thresholds` for real-tim
 | Backend    | NestJS 10, TypeScript, Socket.IO                                          |
 | Database   | PostgreSQL 16 + TimescaleDB                                               |
 | Queue      | BullMQ (Redis)                                                            |
-| Agent      | Node.js, systeminformation, PM2                                           |
+| Agent      | Node.js, systeminformation (Docker stats), PM2                            |
 
 ## License
 

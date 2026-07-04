@@ -27,6 +27,9 @@ const ApiKeysPage = lazy(() =>
 const PortsPage = lazy(() =>
   import("./components/dashboard/pages/ports-page").then((m) => ({ default: m.PortsPage })),
 );
+const ContainersPage = lazy(() =>
+  import("./components/dashboard/pages/containers-page").then((m) => ({ default: m.ContainersPage })),
+);
 
 function PageLoader() {
   return (
@@ -103,6 +106,14 @@ export const router = createBrowserRouter([
         element: (
           <SuspenseWrapper>
             <ApiKeysPage />
+          </SuspenseWrapper>
+        ),
+      },
+      {
+        path: "containers",
+        element: (
+          <SuspenseWrapper>
+            <ContainersPage />
           </SuspenseWrapper>
         ),
       },

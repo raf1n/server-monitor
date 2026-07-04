@@ -1,0 +1,59 @@
+# server-monitor
+
+Real-time server monitoring platform. Lightweight, self-hosted, inspired by Datadog.
+
+## Architecture
+
+```
+Agent (VPS) → HTTP POST /ingest → Redis (BullMQ) → Worker → TimescaleDB + Redis Pub/Sub → WebSocket → React Dashboard
+```
+
+## Monorepo
+
+pnpm workspaces at `apps/*`, `packages/*`.
+
+| Package | Path | Tech | Module |
+|---|---|---|---|
+| `@server-monitor/agent` | `apps/agent` | Node.js + systeminformation | CJS |
+| `@server-monitor/backend` | `apps/backend` | NestJS 10 | CJS |
+| `@server-monitor/frontend` | `apps/frontend` | React 18 + Vite 5 | ESM (type:module) |
+| `@server-moditor/shared` | `packages/shared` | TypeScript types | CJS + ESM |
+
+## Commands
+
+```bash
+pnpm install
+
+# Dev (start postgres + redis first)
+docker compose up -d postgres redis
+pnpm dev                        # backend (NestJS watch) + frontend (Vite) in parallel
+pnpm dev:agent                  # demo agent (separate terminal)
+
+# Verify
+pnpm lint
+pnpm typecheck
+
+# Build
+pnpm build
+
+# Production Docker
+pnpm docker:prod:up
+pnpm docker:prod:rebuild
+```
+
+## Critical facts
+
+- **No tests exist.** Zero test frameworks configured anywhere in the monorepo. No Jest, Vitest, or any test scripts.
+- **No CI** (no `.github/` directory).
+- **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
+- **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
+- **Redis must be running** even in dev — rate limiting (`@nestjs/throttler`) uses Redis storage.
+- **Ingest endpoint is outside `/api` prefix**: `POST /ingest` (not `/api/ingest`). Same for `/health`, `/agent.js`, `/install.sh`.
+- **ValidationPipe strips unknown properties** (`whitelist: true`). Extra fields in request bodies are silently removed.
+- **`DB_SYNCHRONIZE=true`** in dev/first deploy only. Must be `false` in production.
+- **Agent dev**: uses `tsx watch`. **Agent bundle** for distribution: `cd apps/agent && pnpm bundle` (produces single-file CJS `dist/agent.js` with shebang via esbuild).
+- **Frontend demo mode**: auto-activates if backend is unreachable (mock data from `lib/mock-data.ts`).
+- **Required env vars** (app fails without): `JWT_SECRET`, `AGENT_API_KEY`, `ADMIN_PASSWORD`, `REDIS_PASSWORD`, `DB_PASSWORD`.
+- **`deploy.sh` requires `sudo`** on VPS. Must have `INSTALL_DIR` != `FRONTEND_DIR`.
+- **Container monitoring**: agent collects Docker containers (`si.dockerContainers()`) + per-container stats (`si.dockerContainerStats()`). Requires Docker socket access. Stats are 0 if Docker is unavailable. Container crash alerts fire on `running`→`exited` transition in the worker.
+- **`buildMetricsIngestJob()`** in `apps/backend/src/ingest/ingest.types.ts` is the bridge from raw POST body to typed job. Any new top-level field in `ServerStats` must be extracted there, added to `MetricsIngestJob`, added to `NormalizedMetrics` in the worker, and added to the DB entity column to survive the pipeline.

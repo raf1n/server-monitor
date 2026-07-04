@@ -6,6 +6,7 @@ import type {
   MetricPoint,
   ProcessInfo,
   PortInfo,
+  ContainerStats,
 } from "@server-monitor/shared";
 import { collectPm2Processes } from "./pm2-collector";
 import { collectSystemProcesses } from "./system-collector";
@@ -15,6 +16,17 @@ import { version as agentVersion } from "../package.json";
 const HISTORY_SIZE = 60;
 const BYTES_TO_KB = 1024;
 const CPU_CORES = os.cpus().length;
+
+function parseBytes(val: unknown): number | null {
+  if (typeof val === "number") return val;
+  if (typeof val !== "string") return null;
+  const match = val.match(/^([\d.]+)\s*([KMGT]?B)?$/i);
+  if (!match) return null;
+  const num = parseFloat(match[1]);
+  const unit = (match[2] || "B").toUpperCase();
+  const units: Record<string, number> = { B: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3, TB: 1024 ** 4 };
+  return Math.round(num * (units[unit] || 1));
+}
 
 const PHYSICAL_FS_TYPES = new Set([
   "ext4",
@@ -42,13 +54,14 @@ export class Collector {
   }
 
   async collect(serverId: string): Promise<ServerStats> {
-    const [cpuLoad, mem, fsSize, netStats, netConns, time] = await Promise.all([
+    const [cpuLoad, mem, fsSize, netStats, netConns, time, dockerContainers] = await Promise.all([
       si.currentLoad(),
       si.mem(),
       si.fsSize(),
       si.networkStats(),
       si.networkConnections(),
       si.time(),
+      si.dockerContainers().catch(() => [] as any[]),
     ]);
     const pm2Processes = await collectPm2Processes();
 
@@ -101,6 +114,58 @@ export class Collector {
 
     const allProcesses = [...systemProcesses, ...pm2WithSource];
 
+    const runningIds = dockerContainers
+      .filter((c: any) => (c.state || c.State || '') === 'running')
+      .map((c: any) => c.id || c.Id)
+      .filter(Boolean);
+
+    const statsResults = runningIds.length > 0
+      ? await Promise.allSettled(
+          runningIds.map((id: string) => si.dockerContainerStats(id).catch(() => null))
+        )
+      : [];
+
+    const statsMap = new Map<string, Record<string, any>>();
+    for (const result of statsResults) {
+      if (result.status === 'fulfilled' && result.value) {
+        const arr = Array.isArray(result.value) ? result.value : [result.value];
+        for (const s of arr) {
+          const sid = (s as any).id || '';
+          if (sid) statsMap.set(sid, s as any);
+        }
+      }
+    }
+
+    const containers: ContainerStats[] = dockerContainers.map((c: Record<string, any>) => {
+      const cid = c.id || c.Id || '';
+      const stats = statsMap.get(cid) || {};
+      const netIO = c.netIO || stats.netIO || {};
+      const blockIO = c.blockIO || stats.blockIO || {};
+      return {
+        id: cid.slice(0, 12),
+        name: (c.name || c.Name || '').replace(/^\//, ''),
+        image: c.image || c.Image || '',
+        state: c.state || c.State || 'unknown',
+        status: c.status || c.Status || stats.status || '',
+        cpuPercent: typeof stats.cpuPercent === 'number' ? Math.round(stats.cpuPercent * 10) / 10 : 0,
+        memoryUsage: parseBytes(stats.memUsage || c.memUsage) || parseBytes(stats.mem_usage) || 0,
+        memoryLimit: parseBytes(stats.memLimit || c.memLimit) || parseBytes(stats.mem_limit) || 0,
+        memoryPercent: typeof stats.memPercent === 'number' ? Math.round(stats.memPercent * 10) / 10 : 0,
+        networkRx: netIO.rx_bytes || netIO.rx || 0,
+        networkTx: netIO.tx_bytes || netIO.tx || 0,
+        blockRead: blockIO.read_bytes || blockIO.read || 0,
+        blockWrite: blockIO.write_bytes || blockIO.write || 0,
+        restartCount: typeof c.restartCount === 'number' ? c.restartCount : 0,
+        ports: Array.isArray(c.ports) ? c.ports.map((p: any) => {
+          if (typeof p === 'string') return p;
+          const pub = p.PublicPort || p.public_port;
+          const pp = pub ? `${p.IP || p.ip || '0.0.0.0'}:${pub}->` : '';
+          return `${pp}${p.PrivatePort || p.private_port || ''}/${p.Type || p.type || 'tcp'}`;
+        }) : [],
+        composeProject: c.composeProject || c.compose_project || stats.composeProject || undefined,
+      };
+    });
+
     const ports: PortInfo[] = netConns
       .filter((c) => c.state === "LISTEN")
       .map((c) => ({
@@ -135,6 +200,7 @@ export class Collector {
       uptime: Math.floor(time.uptime),
       mounts,
       processes: allProcesses,
+      containers,
       history: this.history,
       ports,
       alerts: [],

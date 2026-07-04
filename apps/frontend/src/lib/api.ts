@@ -1,4 +1,4 @@
-import type { ProcessInfo, ServerInfo } from "./types";
+import type { ContainerStats, ProcessInfo, ServerInfo } from "./types";
 
 const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
 const API_PREFIX = "/api";
@@ -94,6 +94,10 @@ export const api = {
   processes: {
     list: (serverId: string, signal?: AbortSignal) =>
       request<ProcessInfo[]>(`/servers/${serverId}/processes`, { signal }),
+  },
+  containers: {
+    list: (serverId: string, signal?: AbortSignal) =>
+      request<ContainerStats[]>(`/servers/${serverId}/containers`, { signal }),
   },
   users: {
     me: () =>

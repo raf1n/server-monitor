@@ -7,7 +7,7 @@ import { REDIS_PUBLISHER } from '../redis/redis.module';
 import { ServersService } from '../servers/servers.service';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
 import { AlertsService } from '../alerts/alerts.service';
-import type { AlertEvent, DiskMount, MetricPoint, ProcessInfo } from '@server-monitor/shared';
+import type { AlertEvent, ContainerStats, DiskMount, MetricPoint, PortInfo, ProcessInfo } from '@server-monitor/shared';
 import type { MetricsIngestJob } from '../ingest/ingest.types';
 import type Redis from 'ioredis';
 
@@ -32,6 +32,8 @@ type NormalizedMetrics = {
   uptime: number;
   mounts: DiskMount[];
   processes: ProcessInfo[];
+  containers: ContainerStats[];
+  ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];
   raw: Record<string, unknown>;
@@ -88,6 +90,8 @@ export class MetricsProcessor extends WorkerHost {
       uptime: this.asNumber(data.uptime),
       mounts: Array.isArray(data.mounts) ? (data.mounts as DiskMount[]) : [],
       processes: Array.isArray(data.processes) ? (data.processes as ProcessInfo[]) : [],
+      containers: Array.isArray(data.containers) ? (data.containers as ContainerStats[]) : [],
+      ports: Array.isArray(data.ports) ? (data.ports as PortInfo[]) : [],
       history: Array.isArray(data.history) ? (data.history as MetricPoint[]) : [],
       alerts: Array.isArray(data.alerts) ? (data.alerts as AlertEvent[]) : [],
       raw: data.raw,
@@ -114,6 +118,7 @@ export class MetricsProcessor extends WorkerHost {
         uptime: data.uptime,
         mounts: data.mounts as unknown as Record<string, unknown>[],
         processes: data.processes as unknown as Record<string, unknown>[],
+        containers: data.containers as unknown as Record<string, unknown>[],
         history: data.history as unknown as Record<string, unknown>[],
         alerts: data.alerts as unknown as Record<string, unknown>[],
         raw: data.raw,
@@ -125,6 +130,8 @@ export class MetricsProcessor extends WorkerHost {
     }
   }
 
+  private containerStates = new Map<string, string>();
+
   private async evaluateAlerts(data: NormalizedMetrics): Promise<void> {
     if (!this.alertsService) return;
 
@@ -132,6 +139,45 @@ export class MetricsProcessor extends WorkerHost {
       await this.alertsService.evaluateAndCreate(data.serverId, data.cpu, data.memory, data.disk);
     } catch (e) {
       this.logger.warn(`Alert evaluation failed for ${data.serverId}: ${(e as Error).message}`);
+    }
+
+    await this.evaluateContainerAlerts(data);
+  }
+
+  private async evaluateContainerAlerts(data: NormalizedMetrics): Promise<void> {
+    if (!this.alertsService || !data.containers) return;
+
+    for (const c of data.containers) {
+      const key = `container:${data.serverId}:${c.id}`;
+      const prevState = this.containerStates.get(key);
+      this.containerStates.set(key, c.state);
+
+      if (prevState === 'running' && c.state === 'exited') {
+        try {
+          const alert = await this.alertsService.create({
+            serverId: data.serverId,
+            title: `Container crashed: ${c.name}`,
+            message: `Container ${c.name} (${c.image}) exited unexpectedly on ${data.serverId}. Status: ${c.status}`,
+            severity: 'warning',
+            source: 'container.monitor',
+            sourceId: `container-crash-${c.id}`,
+            timestamp: new Date(),
+            acknowledged: false,
+          });
+
+          this.alertsService['notificationsService']?.dispatchFromAlert({
+            id: alert.id,
+            serverId: data.serverId,
+            title: alert.title,
+            message: alert.message,
+            severity: alert.severity,
+          });
+
+          this.alertsService['statsGateway']?.emitAlert(data.serverId, alert);
+        } catch (e) {
+          this.logger.warn(`Container alert failed for ${c.name}: ${(e as Error).message}`);
+        }
+      }
     }
   }
 
