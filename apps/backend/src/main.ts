@@ -14,7 +14,13 @@ process.on('uncaughtException', (err) => {
 });
 
 process.on('unhandledRejection', (reason) => {
-  logger.error('Unhandled rejection', reason instanceof Error ? reason.stack : String(reason));
+  // Match uncaughtException: fail fast so the process manager can restart us
+  // instead of limping along with unresolved state.
+  logger.error(
+    'Unhandled rejection — exiting',
+    reason instanceof Error ? reason.stack : String(reason),
+  );
+  process.exit(1);
 });
 
 async function bootstrap() {

@@ -63,9 +63,7 @@ export class IngestController {
       apiKey.length === masterKey.length &&
       timingSafeEqual(Buffer.from(apiKey), Buffer.from(masterKey))
     ) {
-      await this.ingestQueue.add('metrics', buildMetricsIngestJob(dto, rawBody), {
-        removeOnComplete: { age: 3600 },
-      });
+      await this.addMetricsJob(dto, rawBody);
       return { accepted: true };
     }
 
@@ -76,12 +74,21 @@ export class IngestController {
       if (result.serverId && dto.serverId && dto.serverId !== result.serverId) {
         throw new UnauthorizedException('API key is not authorized for this server');
       }
-      await this.ingestQueue.add('metrics', buildMetricsIngestJob(dto, rawBody), {
-        removeOnComplete: { age: 3600 },
-      });
+      await this.addMetricsJob(dto, rawBody);
       return { accepted: true };
     }
 
     throw new UnauthorizedException('Invalid API key');
+  }
+
+  private async addMetricsJob(
+    dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'raw' | 'serverId'>>,
+    rawBody: Record<string, unknown>,
+  ): Promise<void> {
+    const job = buildMetricsIngestJob(dto, rawBody);
+    await this.ingestQueue.add('metrics', job, {
+      jobId: `${job.serverId}|${job.timestamp}`,
+      removeOnComplete: { age: 3600 },
+    });
   }
 }

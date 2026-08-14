@@ -11,7 +11,8 @@ AGENT_URL="${AGENT_URL:-}"
 SERVER_ID="${SERVER_ID:-}"
 API_URL="${API_URL:-}"
 API_KEY="${API_KEY:-}"
-INTERVAL_MS="${INTERVAL_MS:-60000}"
+INTERVAL_MS="${INTERVAL_MS:-10000}"
+MONITOR_ALL_PM2="${MONITOR_ALL_PM2:-false}"
 UNINSTALL="${UNINSTALL:-false}"
 NON_INTERACTIVE="${NON_INTERACTIVE:-false}"
 
@@ -41,7 +42,8 @@ Options:
   --server-id ID      Unique server identifier (e.g. srv-prod-01)
   --api-url URL       Backend API base URL (e.g. https://monitor.example.com)
   --api-key KEY       Agent API key (must match backend AGENT_API_KEY)
-  --interval MS       Metrics collection interval in ms (default: 60000)
+  --interval MS       Metrics collection interval in ms (default: 10000)
+  --monitor-all-pm2   Run the service as root to monitor PM2 across all users
   --non-interactive   Never prompt; fail instead if a required value is missing
   --uninstall         Remove agent and service
 
@@ -62,6 +64,7 @@ while [[ $# -gt 0 ]]; do
     --api-url)         API_URL="$2";       shift 2 ;;
     --api-key)         API_KEY="$2";       shift 2 ;;
     --interval)        INTERVAL_MS="$2";   shift 2 ;;
+    --monitor-all-pm2) MONITOR_ALL_PM2=true; shift ;;
     --non-interactive) NON_INTERACTIVE=true; shift ;;
     --uninstall)       UNINSTALL=true;     shift ;;
     --help|-h)         usage ;;
@@ -282,6 +285,35 @@ if [[ "${SKIP_SERVICE}" == "false" ]]; then
     useradd --system --no-create-home --shell /usr/sbin/nologin "${AGENT_USER}" 2>/dev/null || true
   fi
 
+  # Docker group: grant the agent user access to /var/run/docker.sock when the
+  # group exists, so container monitoring actually works.
+  DOCKER_GROUP_EXTRA=""
+  if getent group docker &>/dev/null; then
+    usermod -aG docker "${AGENT_USER}" 2>/dev/null || warn "Could not add ${AGENT_USER} to docker group"
+    DOCKER_GROUP_EXTRA="SupplementaryGroups=docker"
+    ok "Agent user added to docker group"
+  else
+    warn "No 'docker' group found — container monitoring will be disabled"
+    warn "Install Docker or create the group, then run: usermod -aG docker ${AGENT_USER}"
+  fi
+
+  # Explicit PATH so the agent can find pm2 / docker / ps under systemd's
+  # minimal default environment (which does not include nvm/global paths).
+  UNIT_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  for p in /root/.nvm/versions/node /opt/nvm/versions/node; do
+    if compgen -G "${p}/*/bin" &>/dev/null; then
+      UNIT_PATH="${UNIT_PATH}:$(ls -d ${p}/*/bin 2>/dev/null | paste -sd:)"
+    fi
+  done
+
+  # --monitor-all-pm2: run as root so the agent can read every user's ~/.pm2
+  # (permission tradeoff — documented in the post-install notes).
+  SERVICE_USER="${AGENT_USER}"
+  if [[ "${MONITOR_ALL_PM2}" == "true" ]]; then
+    SERVICE_USER="root"
+    warn "Running agent as root for cross-user PM2 monitoring"
+  fi
+
   cat > "${SERVICE_FILE}" <<EOF
 [Unit]
 Description=Server Monitor Agent
@@ -291,8 +323,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=${AGENT_USER}
+User=${SERVICE_USER}
+${DOCKER_GROUP_EXTRA}
 WorkingDirectory=${AGENT_DIR}
+Environment=PATH=${UNIT_PATH}
 ExecStart=${SERVICE_NODE} ${AGENT_BIN}
 EnvironmentFile=${CONFIG_FILE}
 Restart=on-failure
@@ -327,3 +361,11 @@ if [[ "${SKIP_SERVICE}" == "false" ]]; then
 fi
 echo ""
 info "Make sure the backend AGENT_API_KEY matches the API_KEY above."
+
+echo ""
+info "PM2 / Docker monitoring notes:"
+info "  - PM2: the agent monitors PM2 daemons it can read (~/.pm2 dirs)."
+info "        Cross-user PM2 requires --monitor-all-pm2 (runs as root)."
+info "  - Docker: the agent user must be in the 'docker' group to read"
+info "        /var/run/docker.sock (already configured if the group exists)."
+info "        Restart the service after any group change: systemctl restart server-monitor-agent"

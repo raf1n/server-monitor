@@ -1,6 +1,11 @@
 import type { ServerStats } from "@server-monitor/shared";
+import { readFile, writeFile, mkdir } from "fs/promises";
+import { dirname } from "path";
 
 const MAX_BUFFER_SIZE = 60;
+
+const BUFFER_FILE =
+  process.env.BUFFER_FILE || "/opt/server-monitor-agent/buffer.json";
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,6 +28,9 @@ export class Sender {
     this.apiKey = apiKey;
     this.maxRetries = maxRetries;
     this.retryBackoff = retryBackoff;
+    this.loadBuffer().catch(() => {
+      // Buffer restore is best-effort; start empty if it fails.
+    });
   }
 
   async send(data: ServerStats): Promise<void> {
@@ -33,7 +41,7 @@ export class Sender {
       } catch (err) {
         const isLast = attempt === this.maxRetries - 1;
         if (isLast) {
-          this.bufferData(data);
+          await this.bufferData(data);
           throw err;
         }
         const delay =
@@ -49,16 +57,50 @@ export class Sender {
       try {
         await this.sendOnce(data);
         this.buffer.shift();
+        await this.persistBuffer();
       } catch {
         break;
       }
     }
   }
 
-  private bufferData(data: ServerStats): void {
+  async flushAndExit(): Promise<void> {
+    // On shutdown, send whatever's buffered once (best-effort) then exit.
+    try {
+      await this.flushBuffer();
+    } catch {
+      // ignore — we're exiting anyway
+    }
+  }
+
+  private async loadBuffer(): Promise<void> {
+    try {
+      const raw = await readFile(BUFFER_FILE, "utf-8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        this.buffer.push(...parsed.slice(-MAX_BUFFER_SIZE));
+      }
+    } catch {
+      // No buffer file yet or unreadable — start empty.
+    }
+  }
+
+  private async bufferData(data: ServerStats): Promise<void> {
     this.buffer.push(data);
     if (this.buffer.length > MAX_BUFFER_SIZE) {
       this.buffer.shift();
+    }
+    await this.persistBuffer();
+  }
+
+  private async persistBuffer(): Promise<void> {
+    try {
+      await mkdir(dirname(BUFFER_FILE), { recursive: true });
+      await writeFile(BUFFER_FILE, JSON.stringify(this.buffer), "utf-8");
+    } catch (err) {
+      console.warn(
+        `[sender] Failed to persist buffer to ${BUFFER_FILE}: ${(err as Error).message}`,
+      );
     }
   }
 

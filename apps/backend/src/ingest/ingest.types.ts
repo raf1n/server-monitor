@@ -23,6 +23,19 @@ function asNumber(value: unknown, fallback = 0): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function asPercent(value: unknown, fallback = 0): number {
+  const n = asNumber(value, fallback);
+  return Math.min(100, Math.max(0, n));
+}
+
+function sanitizeTimestamp(value: unknown): number {
+  const now = Date.now();
+  const n = asNumber(value, now);
+  // Clamp to sane range: not more than 1h in the past, not more than 5m in the future.
+  if (n < now - 60 * 60 * 1000 || n > now + 5 * 60 * 1000) return now;
+  return n;
+}
+
 function asArray<T>(value: unknown): T[] {
   return Array.isArray(value) ? (value as T[]) : [];
 }
@@ -42,12 +55,12 @@ export function buildMetricsIngestJob(
     name: dto.name,
     version: dto.version,
     intervalMs: dto.intervalMs,
-    timestamp: dto.timestamp ?? Date.now(),
-    cpu: asNumber(dto.cpu),
-    memory: asNumber(dto.memory),
+    timestamp: sanitizeTimestamp(dto.timestamp),
+    cpu: asPercent(dto.cpu),
+    memory: asPercent(dto.memory),
     memoryUsed: asNumber(dto.memoryUsed),
     memoryTotal: asNumber(dto.memoryTotal),
-    disk: asNumber(dto.disk),
+    disk: asPercent(dto.disk),
     diskUsed: asNumber(dto.diskUsed),
     diskTotal: asNumber(dto.diskTotal),
     networkIn: asNumber(dto.networkIn),
@@ -61,6 +74,8 @@ export function buildMetricsIngestJob(
     ports: asArray<PortInfo>(rawBody.ports),
     history: asArray<MetricPoint>(rawBody.history),
     alerts: asArray<AlertEvent>(rawBody.alerts),
+    dockerAvailable:
+      typeof rawBody.dockerAvailable === 'boolean' ? rawBody.dockerAvailable : undefined,
     raw: rawBody,
   };
 }

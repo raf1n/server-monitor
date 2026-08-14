@@ -103,6 +103,8 @@ export interface ServerStats {
   mounts: DiskMount[];
   processes: ProcessInfo[];
   containers?: ContainerStats[];
+  /** False when the Docker socket is unreachable (agent logs a warning). */
+  dockerAvailable?: boolean;
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];

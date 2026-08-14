@@ -93,7 +93,11 @@ if (!isLocalhost && !apiUrl.startsWith("https://")) {
 const collector = new Collector(interval);
 const sender = new Sender(apiUrl, apiKey, maxRetries, retryBackoff);
 
+let running = false;
+
 async function tick() {
+  if (running) return;
+  running = true;
   try {
     await sender.flushBuffer();
 
@@ -105,6 +109,8 @@ async function tick() {
       `[${new Date().toISOString()}] tick failed:`,
       (err as Error).message,
     );
+  } finally {
+    running = false;
   }
 }
 
@@ -112,13 +118,19 @@ console.log(
   `[${new Date().toISOString()}] Agent started — server: ${serverId}, backend: ${apiUrl}, interval: ${interval}ms`,
 );
 tick();
-setInterval(tick, interval);
+const timer = setInterval(tick, interval);
+timer.unref?.();
 
-process.on("SIGINT", () => {
-  console.log("Agent shutting down");
+let shuttingDown = false;
+async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Agent shutting down (${signal})`);
+  clearInterval(timer);
+
+  await sender.flushAndExit();
   process.exit(0);
-});
-process.on("SIGTERM", () => {
-  console.log("Agent shutting down (SIGTERM)");
-  process.exit(0);
-});
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));

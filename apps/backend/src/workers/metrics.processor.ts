@@ -7,7 +7,14 @@ import { REDIS_PUBLISHER } from '../redis/redis.module';
 import { ServersService } from '../servers/servers.service';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
 import { AlertsService } from '../alerts/alerts.service';
-import type { AlertEvent, ContainerStats, DiskMount, MetricPoint, PortInfo, ProcessInfo } from '@server-monitor/shared';
+import type {
+  AlertEvent,
+  ContainerStats,
+  DiskMount,
+  MetricPoint,
+  PortInfo,
+  ProcessInfo,
+} from '@server-monitor/shared';
 import type { MetricsIngestJob } from '../ingest/ingest.types';
 import type Redis from 'ioredis';
 
@@ -33,6 +40,7 @@ type NormalizedMetrics = {
   mounts: DiskMount[];
   processes: ProcessInfo[];
   containers: ContainerStats[];
+  dockerAvailable?: boolean;
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];
@@ -68,6 +76,10 @@ export class MetricsProcessor extends WorkerHost {
     await this.publishStats(data);
   }
 
+  async onApplicationShutdown(): Promise<void> {
+    await this.worker?.close();
+  }
+
   private normalize(data: MetricsIngestJob): NormalizedMetrics {
     return {
       serverId: data.serverId,
@@ -75,12 +87,12 @@ export class MetricsProcessor extends WorkerHost {
       name: data.name,
       version: data.version,
       intervalMs: data.intervalMs,
-      timestamp: data.timestamp ?? Date.now(),
-      cpu: this.asNumber(data.cpu),
-      memory: this.asNumber(data.memory),
+      timestamp: this.sanitizeTimestamp(data.timestamp),
+      cpu: this.asPercent(data.cpu),
+      memory: this.asPercent(data.memory),
       memoryUsed: this.asNumber(data.memoryUsed),
       memoryTotal: this.asNumber(data.memoryTotal),
-      disk: this.asNumber(data.disk),
+      disk: this.asPercent(data.disk),
       diskUsed: this.asNumber(data.diskUsed),
       diskTotal: this.asNumber(data.diskTotal),
       networkIn: this.asNumber(data.networkIn),
@@ -91,6 +103,7 @@ export class MetricsProcessor extends WorkerHost {
       mounts: Array.isArray(data.mounts) ? (data.mounts as DiskMount[]) : [],
       processes: Array.isArray(data.processes) ? (data.processes as ProcessInfo[]) : [],
       containers: Array.isArray(data.containers) ? (data.containers as ContainerStats[]) : [],
+      dockerAvailable: data.dockerAvailable,
       ports: Array.isArray(data.ports) ? (data.ports as PortInfo[]) : [],
       history: Array.isArray(data.history) ? (data.history as MetricPoint[]) : [],
       alerts: Array.isArray(data.alerts) ? (data.alerts as AlertEvent[]) : [],
@@ -101,37 +114,42 @@ export class MetricsProcessor extends WorkerHost {
   private async persistSnapshot(data: NormalizedMetrics): Promise<void> {
     if (!this.metricRepo) return;
 
-    try {
-      const snapshot: DeepPartial<MetricSnapshotEntity> = {
-        serverId: data.serverId,
-        cpu: data.cpu,
-        memory: data.memory,
-        memoryUsed: data.memoryUsed,
-        memoryTotal: data.memoryTotal,
-        disk: data.disk,
-        diskUsed: data.diskUsed,
-        diskTotal: data.diskTotal,
-        networkIn: data.networkIn,
-        networkOut: data.networkOut,
-        activeProcesses: data.activeProcesses,
-        loadAvg: data.loadAvg,
-        uptime: data.uptime,
-        mounts: data.mounts as unknown as Record<string, unknown>[],
-        processes: data.processes as unknown as Record<string, unknown>[],
-        containers: data.containers as unknown as Record<string, unknown>[],
-        ports: data.ports as unknown as Record<string, unknown>[],
-        history: data.history as unknown as Record<string, unknown>[],
-        alerts: data.alerts as unknown as Record<string, unknown>[],
-        raw: data.raw,
-        timestamp: new Date(data.timestamp),
-      };
-      await this.metricRepo.save(snapshot);
-    } catch (e) {
-      this.logger.warn(`DB save failed for ${data.serverId}: ${(e as Error).message}`);
-    }
-  }
+    const snapshot: DeepPartial<MetricSnapshotEntity> = {
+      serverId: data.serverId,
+      cpu: data.cpu,
+      memory: data.memory,
+      memoryUsed: data.memoryUsed,
+      memoryTotal: data.memoryTotal,
+      disk: data.disk,
+      diskUsed: data.diskUsed,
+      diskTotal: data.diskTotal,
+      networkIn: data.networkIn,
+      networkOut: data.networkOut,
+      activeProcesses: data.activeProcesses,
+      loadAvg: data.loadAvg,
+      uptime: data.uptime,
+      mounts: data.mounts as unknown as Record<string, unknown>[],
+      processes: data.processes as unknown as Record<string, unknown>[],
+      containers: data.containers as unknown as Record<string, unknown>[],
+      ports: data.ports as unknown as Record<string, unknown>[],
+      history: data.history as unknown as Record<string, unknown>[],
+      alerts: data.alerts as unknown as Record<string, unknown>[],
+      raw: data.raw,
+      timestamp: new Date(data.timestamp),
+    };
 
-  private containerStates = new Map<string, string>();
+    // Idempotent insert: the unique (serverId, timestamp) index + orIgnore makes
+    // BullMQ retries (attempts: 3) safe — no duplicate rows. DB errors are NOT
+    // swallowed so the job actually retries instead of silently dropping metrics.
+
+    await this.metricRepo
+      .createQueryBuilder()
+      .insert()
+      .into(MetricSnapshotEntity)
+      .values(snapshot as any)
+      .orIgnore()
+      .execute();
+  }
 
   private async evaluateAlerts(data: NormalizedMetrics): Promise<void> {
     if (!this.alertsService) return;
@@ -149,9 +167,12 @@ export class MetricsProcessor extends WorkerHost {
     if (!this.alertsService || !data.containers) return;
 
     for (const c of data.containers) {
-      const key = `container:${data.serverId}:${c.id}`;
-      const prevState = this.containerStates.get(key);
-      this.containerStates.set(key, c.state);
+      const stateKey = `container:state:${data.serverId}:${c.id}`;
+      const prevState = await this.redisPub.get(stateKey);
+
+      // Persist current state to Redis (TTL 24h) so crash detection survives
+      // worker restarts and is shared across replicas.
+      await this.redisPub.set(stateKey, c.state, 'EX', 86400);
 
       if (prevState === 'running' && c.state === 'exited') {
         try {
@@ -189,6 +210,19 @@ export class MetricsProcessor extends WorkerHost {
 
   private asNumber(value: unknown): number {
     return typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  }
+
+  private asPercent(value: unknown): number {
+    const n = this.asNumber(value);
+    return Math.min(100, Math.max(0, n));
+  }
+
+  private sanitizeTimestamp(value: unknown): number {
+    const now = Date.now();
+    const n = typeof value === 'number' && Number.isFinite(value) ? value : now;
+    // Clamp to sane range: not more than 1h in the past, not more than 5m in the future.
+    if (n < now - 60 * 60 * 1000 || n > now + 5 * 60 * 1000) return now;
+    return n;
   }
 
   private asLoadAvg(value: unknown): [number, number, number] {

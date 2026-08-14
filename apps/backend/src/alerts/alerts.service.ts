@@ -1,10 +1,12 @@
-import { Injectable, Logger, Optional, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, FindOptionsWhere, LessThan } from 'typeorm';
 import { AlertEntity } from '../database/entities/alert.entity';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StatsGateway } from '../websocket/stats.gateway';
+import { REDIS_PUBLISHER } from '../redis/redis.module';
+import type Redis from 'ioredis';
 
 export interface Thresholds {
   cpuCritical: number;
@@ -23,25 +25,17 @@ const DEFAULT_THRESHOLDS: Thresholds = {
 };
 
 @Injectable()
-export class AlertsService implements OnModuleDestroy {
+export class AlertsService {
   private readonly logger = new Logger(AlertsService.name);
-  // Track last-fired timestamp per server+alertKey for cooldown
-  private lastFired = new Map<string, number>();
-  private cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor(
     @InjectRepository(AlertEntity)
     private readonly alertRepo: Repository<AlertEntity>,
+    @Inject(REDIS_PUBLISHER) private readonly redis: Redis,
     @Optional() private readonly settingsService?: SettingsService,
     @Optional() private readonly notificationsService?: NotificationsService,
     @Optional() private readonly statsGateway?: StatsGateway,
-  ) {
-    this.cleanupTimer = setInterval(() => this.evictStale(), 60_000);
-  }
-
-  onModuleDestroy() {
-    clearInterval(this.cleanupTimer);
-  }
+  ) {}
 
   async findAll(params: {
     serverId?: string;
@@ -242,10 +236,18 @@ export class AlertsService implements OnModuleDestroy {
     }
 
     for (const check of checks) {
-      const last = this.lastFired.get(check.key) || 0;
-      if (now - last < cooldownMs) continue;
+      const cooldownKey = `alert:lastFired:${check.key}`;
 
-      this.lastFired.set(check.key, now);
+      // Atomic cooldown: SET NX EX only succeeds if no cooldown is active.
+      // Redis TTL handles cleanup (survives restarts + multi-replica).
+      const claimed = await this.redis.set(
+        cooldownKey,
+        now,
+        'EX',
+        Math.ceil(cooldownMs / 1000),
+        'NX',
+      );
+      if (claimed !== 'OK') continue;
 
       try {
         const alert = await this.create({
@@ -268,17 +270,10 @@ export class AlertsService implements OnModuleDestroy {
 
         this.statsGateway?.emitAlert(serverId, alert);
       } catch (err) {
+        // Don't burn the cooldown on a failed save — release it so the next
+        // sample gets a fresh chance to alert.
+        await this.redis.del(cooldownKey).catch(() => undefined);
         this.logger.warn(`Failed to create alert for ${serverId}: ${(err as Error).message}`);
-      }
-    }
-  }
-
-  private evictStale() {
-    const now = Date.now();
-    for (const [key, ts] of this.lastFired) {
-      if (now - ts > 600_000) {
-        // 10 min stale cleanup
-        this.lastFired.delete(key);
       }
     }
   }

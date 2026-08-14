@@ -1,10 +1,13 @@
 import { Entity, PrimaryGeneratedColumn, Column, Index, CreateDateColumn } from 'typeorm';
 
 @Entity('metric_snapshots')
-@Index(['serverId', 'timestamp'])
+@Index(['timestamp', 'serverId'], { unique: true })
 export class MetricSnapshotEntity {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
+
+  @Column({ type: 'timestamptz', primary: true })
+  timestamp!: Date;
 
   @Column()
   @Index()
@@ -66,10 +69,6 @@ export class MetricSnapshotEntity {
 
   @Column('jsonb', { nullable: true })
   raw!: Record<string, unknown>;
-
-  @Column({ type: 'timestamptz' })
-  @Index()
-  timestamp!: Date;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;

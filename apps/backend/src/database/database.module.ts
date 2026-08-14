@@ -32,9 +32,11 @@ import { DatabaseInitService } from './database-init.service';
           ApiKeyEntity,
         ],
         synchronize:
-          config.get('DB_SYNCHRONIZE') === 'true' ||
-          (config.get('NODE_ENV') !== 'production' &&
-            config.get('DB_SYNCHRONIZE') !== 'false'),
+          config.get('NODE_ENV') === 'production'
+            ? false
+            : config.get('DB_SYNCHRONIZE') !== 'false',
+        migrations: [__dirname + '/migrations/*.js'],
+        migrationsRun: config.get('NODE_ENV') === 'production',
         retryAttempts: 5,
         retryDelay: 3000,
         extra: {
