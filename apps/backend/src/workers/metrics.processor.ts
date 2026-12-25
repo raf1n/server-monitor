@@ -19,6 +19,8 @@ import type {
 } from '@server-monitor/shared';
 import type { MetricsIngestJob } from '../ingest/ingest.types';
 import type Redis from 'ioredis';
+import { formatDuration } from '../common/format-duration';
+import { Pm2Event, Pm2State, watchPm2 } from './pm2-watch';
 
 type NormalizedMetrics = {
   serverId: string;
@@ -188,6 +190,52 @@ export class MetricsProcessor extends WorkerHost {
     }
 
     await this.evaluateContainerAlerts(data, name);
+
+    try {
+      await this.evaluatePm2Alerts(data, name);
+    } catch (e) {
+      // The old state was kept, so the next report raises the alert again.
+      this.logger.warn(`PM2 alert failed for ${data.serverId}: ${(e as Error).message}`);
+    }
+  }
+
+  private async evaluatePm2Alerts(data: NormalizedMetrics, name: string): Promise<void> {
+    if (!this.alertsService) return;
+
+    const stateKey = `pm2:apps:${data.serverId}`;
+    const stored = await this.redisPub.get(stateKey);
+    const previous: Pm2State = stored ? JSON.parse(stored) : {};
+    const complete = data.pm2Status === 'ok' || data.pm2Status === 'not_running';
+    const { state, events } = watchPm2(previous, data.processes, data.timestamp, complete);
+
+    const describe: Record<
+      Pm2Event['type'],
+      (e: Pm2Event) => { severity: 'critical' | 'info'; title: string; message: string }
+    > = {
+      crashed: (e) => ({
+        severity: 'critical',
+        title: `PM2 app ${e.app} crashed on ${name}`,
+        message: `${e.app} is not running on ${name}. See why with: pm2 logs ${e.app} --err`,
+      }),
+      restarting: (e) => ({
+        severity: 'critical',
+        title: `PM2 app ${e.app} keeps restarting on ${name}`,
+        message: `${e.app} restarted ${e.restarts} times within 5 minutes on ${name}. See why with: pm2 logs ${e.app} --err`,
+      }),
+      stable: (e) => ({
+        severity: 'info',
+        title: `PM2 app ${e.app} is stable again on ${name}`,
+        message: `${e.app} runs without restarts again on ${name}, ${formatDuration(e.durationMs)} after the problem started.`,
+      }),
+    };
+    for (const event of events) {
+      await this.alertsService.raise({
+        serverId: data.serverId,
+        source: 'pm2.monitor',
+        ...describe[event.type](event),
+      });
+    }
+    await this.redisPub.set(stateKey, JSON.stringify(state), 'EX', 7 * 86_400);
   }
 
   private async evaluateContainerAlerts(data: NormalizedMetrics, name: string): Promise<void> {

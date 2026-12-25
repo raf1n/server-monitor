@@ -50,7 +50,7 @@ describe('MetricsProcessor', () => {
     ['Exited (143) 2 seconds ago', 0],
   ])('for a container that went from running to "%s" raises %i alerts', async (status, count) => {
     const raise = jest.fn();
-    const redis = { publish: jest.fn(), get: async () => 'running', set: jest.fn() };
+    const redis = { publish: jest.fn(), get: async (key: string) => (key.startsWith('container:') ? 'running' : null), set: jest.fn() };
     const processor = new MetricsProcessor(
       redis as never,
       { register: async () => ({ name: 's1', recoveredAfterMs: null }) } as never,

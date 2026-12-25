@@ -98,6 +98,17 @@ journalctl --user -u server-monitor-agent -f     # logs, installed as a normal u
 sudo journalctl -u server-monitor-agent -f       # logs, installed with sudo
 ```
 
+### Alerts
+
+| What | When |
+|---|---|
+| CPU, memory, disk | Over the limits on the Settings page |
+| Server down | No reports for a minute, or 3 missed reports if that is longer |
+| Container crashed | It stopped by itself with an error |
+| PM2 app | It crashed, or restarted 3 or more times within 5 minutes |
+| Website down | Two failed checks in a row. Add addresses on the **Websites** page |
+| SSL certificate | 14 and 3 days before it expires |
+
 ### Ports
 
 | Service    | Port                                  |

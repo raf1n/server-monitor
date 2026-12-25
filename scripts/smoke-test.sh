@@ -22,6 +22,7 @@ for _ in $(seq 30); do
 done
 curl -sf "$BASE/health" >/dev/null || fail "backend is not healthy"
 grep -q "TimescaleDB hypertables configured" "$WORK/backend.log" || fail "TimescaleDB setup"
+grep -q "Compression setup skipped" "$WORK/backend.log" && fail "compression setup"
 
 curl -sf -X POST "$BASE/ingest" -H "x-api-key: $AGENT_API_KEY" -H 'Content-Type: application/json' \
   -d '{"serverId":"smoke","intervalMs":10000,"cpu":42,"memory":10,"disk":10,"ports":[{"localPort":8080}]}' \
@@ -38,6 +39,22 @@ for _ in $(seq 10); do
 done
 get metrics/latest | grep -q '"localPort":8080' || fail "latest report"
 get 'metrics?range=7d' | grep -q '"cpu":42' || fail "7-day chart"
+
+# Compression normally starts after a day. Force it, then check that reading and adding still work.
+db() { PGPASSWORD="$DB_PASSWORD" psql -h "${DB_HOST:-localhost}" -U "${DB_USER:-postgres}" -d "${DB_NAME:-server_monitor}" -Atc "$1"; }
+[[ "$(db "SELECT count(*) FROM timescaledb_information.jobs WHERE proc_name IN ('policy_compression', 'policy_retention')")" == 2 ]] || fail "database policies"
+db "SELECT compress_chunk(c) FROM show_chunks('metric_snapshots') c" >/dev/null || fail "compression"
+get metrics/latest | grep -q '"localPort":8080' || fail "latest report after compression"
+curl -sf -X POST "$BASE/ingest" -H "x-api-key: $AGENT_API_KEY" -H 'Content-Type: application/json' \
+  -d '{"serverId":"smoke","intervalMs":10000,"cpu":43,"memory":10,"disk":10}' >/dev/null
+for _ in $(seq 10); do
+  get metrics/latest | grep -q '"cpu":43' && break
+  sleep 1
+done
+get metrics/latest | grep -q '"cpu":43' || fail "new report after compression"
+
+curl -sf -X POST "$BASE/api/site-checks" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' \
+  -d '{"url":"https://github.com"}' | grep -q '"status":"up".*"certExpiresAt":"20' || fail "website check"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then
