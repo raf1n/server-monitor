@@ -44,7 +44,7 @@ pnpm docker:prod:rebuild
 
 ## Critical facts
 
-- **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent has none.
+- **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent uses Vitest.
 - **CI**: `.github/workflows/ci.yml` builds, typechecks, lints and tests every pull request, then boots the backend against TimescaleDB and Redis.
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
@@ -56,5 +56,6 @@ pnpm docker:prod:rebuild
 - **Frontend demo mode**: auto-activates if backend is unreachable (mock data from `lib/mock-data.ts`).
 - **Required env vars** (app fails without): `JWT_SECRET`, `AGENT_API_KEY`, `ADMIN_PASSWORD`, `REDIS_PASSWORD`, `DB_PASSWORD`.
 - **`deploy.sh` requires `sudo`** on VPS. Must have `INSTALL_DIR` != `FRONTEND_DIR`.
-- **Container monitoring**: agent collects Docker containers (`si.dockerContainers()`) + per-container stats (`si.dockerContainerStats()`). Requires Docker socket access. Stats are 0 if Docker is unavailable. Container crash alerts fire on `running`→`exited` transition in the worker.
+- **Agent sources**: PM2 is read from the daemon's own socket (`~/.pm2/rpc.sock`), Docker from `/var/run/docker.sock`. Neither needs a command line tool. `pm2Status` and `dockerStatus` say why data is missing, so never report a failed read as an empty list with status `ok`. Container crash alerts fire on `running`→`exited` in the worker, except for exit codes 0 and 143.
+- **Agent installer**: `apps/agent/install.sh` works with and without root. `scripts/agent-install-test.sh` tests every way in CI only, because it changes the system.
 - **`buildMetricsIngestJob()`** in `apps/backend/src/ingest/ingest.types.ts` is the bridge from raw POST body to typed job. Any new top-level field in `ServerStats` must be extracted there, added to `MetricsIngestJob`, added to `NormalizedMetrics` in the worker, and added to the DB entity column to survive the pipeline. Fields without a column are only sent live.

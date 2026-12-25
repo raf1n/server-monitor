@@ -73,33 +73,27 @@ Then configure nginx (see [nginx.md](nginx.md)) and log in at `https://your-doma
 
 ### Installing agents on servers
 
-After logging in, go to **API Keys** and create a key. Then on each server you want to monitor:
+After logging in, go to **API Keys**, create a key, and paste the command it shows you on the server you want to monitor:
 
 ```bash
-# Interactive — will prompt for API key, server ID, and interval
-curl -sSL https://your-domain/install.sh | bash
+curl -fsSL https://your-domain/install.sh | bash -s -- --api-key <key>
 ```
 
-Or fully non-interactive (fails if any required value is missing):
+**No root needed.** Run it as the user who runs your PM2 apps. It installs into `~/.server-monitor-agent`, runs as that user, and starts again after a reboot. Node.js is downloaded for the agent if the server has none. The installer sends a first report and tells you what the agent can see.
+
+| Installed as | PM2 apps it sees | Docker |
+|---|---|---|
+| A normal user | That user's | If the user is in the `docker` group |
+| `sudo bash` | The user running PM2 | Yes |
+| `sudo bash -s -- --user root` | Every user's | Yes |
+
+Without root, the names of other users' processes behind open ports can be missing. Membership of the `docker` group is nearly as powerful as root, so add a user to it only if you accept that.
+
+Run the same command again to update (no key needed), or with `--uninstall` to remove the agent.
 
 ```bash
-bash <(curl -sSL https://your-domain/install.sh) \
-  --non-interactive \
-  --server-id srv-web-01 \
-  --api-key your-key-here
-```
-
-All options (`--server-id`, `--api-url`, `--api-key`, `--interval`, `--non-interactive`) can also be set via env vars to skip prompts.
-
-This installs a systemd service that starts on boot and restarts on crash.
-
-**Agent commands:**
-
-```bash
-systemctl status server-monitor-agent
-journalctl -u server-monitor-agent -f
-systemctl restart server-monitor-agent
-systemctl stop server-monitor-agent
+journalctl --user -u server-monitor-agent -f     # logs, installed as a normal user
+sudo journalctl -u server-monitor-agent -f       # logs, installed with sudo
 ```
 
 ### Ports
@@ -119,10 +113,11 @@ server-monitor/
 │   ├── agent/          # Server-side metrics collector
 │   │   └── src/
 │   │       ├── index.ts           # Entry point, CLI args
-│   │       ├── collector.ts       # Metric + port + Docker container collection
+│   │       ├── collector.ts       # Builds one report from all sources
 │   │       ├── sender.ts          # HTTP POST to backend (retry + buffer)
 │   │       ├── system-collector.ts# OS process collection
-│   │       └── pm2-collector.ts   # PM2 process collection
+│   │       ├── pm2-collector.ts   # PM2 apps, read from the PM2 daemon
+│   │       └── docker-collector.ts# Containers, read from the Docker socket
 │   │
 │   ├── backend/        # NestJS API server
 │   │   └── src/

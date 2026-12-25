@@ -11,7 +11,8 @@ export interface AlertsState {
 
 const initialState: AlertsState = {
   alerts: [],
-  alertsLoading: false,
+  // Only until the first answer. Later refreshes happen in the background.
+  alertsLoading: import.meta.env.VITE_API_URL !== undefined,
   alertsError: null,
 };
 
@@ -20,6 +21,8 @@ const alertsSlice = createSlice({
   initialState,
   reducers: {
     addAlert(state, action: PayloadAction<AlertEvent>) {
+      // A refresh may have brought the same alert already.
+      if (state.alerts.some((a) => a.id === action.payload.id)) return;
       state.alerts.unshift(action.payload);
     },
     setAlertAcknowledged(state, action: PayloadAction<string>) {
@@ -38,7 +41,6 @@ const alertsSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addMatcher(alertsApi.endpoints.listAlerts.matchPending, (state) => {
-        state.alertsLoading = true;
         state.alertsError = null;
       })
       .addMatcher(alertsApi.endpoints.listAlerts.matchFulfilled, (state, action) => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Boots the built backend against real TimescaleDB and Redis, sends one report,
 # and reads it back. Configured by the backend's own environment variables.
+# A command given as arguments runs afterwards, while the backend is still up.
 set -euo pipefail
 
 BASE="http://localhost:${PORT:-3300}"
@@ -38,3 +39,7 @@ done
 get metrics/latest | grep -q '"localPort":8080' || fail "latest report"
 get 'metrics?range=7d' | grep -q '"cpu":42' || fail "7-day chart"
 echo "Smoke test passed"
+
+if [[ $# -gt 0 ]]; then
+  BASE="$BASE" TOKEN="$TOKEN" "$@" || fail "$*"
+fi

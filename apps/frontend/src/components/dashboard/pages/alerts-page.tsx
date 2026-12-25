@@ -9,7 +9,6 @@ import {
   selectAlertsError,
 } from "@/features/alerts/alertsSelectors";
 import {
-  useListAlertsQuery,
   useAcknowledgeAlertMutation,
   useAcknowledgeAllAlertsMutation,
 } from "@/features/alerts/alertsApi";
@@ -77,7 +76,6 @@ export function AlertsPage() {
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
   const hasApi = import.meta.env.VITE_API_URL !== undefined;
-  useListAlertsQuery({}, { skip: !hasApi });
   const sourceAlerts = useMemo(
     () => (hasApi ? apiAlerts : (stats?.alerts ?? [])),
     [hasApi, apiAlerts, stats],

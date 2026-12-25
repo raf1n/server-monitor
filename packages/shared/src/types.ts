@@ -23,6 +23,8 @@ export type Severity = "critical" | "warning" | "info";
 
 export type ProcessStatus = "online" | "stopped" | "errored" | "stopping";
 
+export type SourceStatus = "ok" | "not_running" | "no_permission" | "error";
+
 export interface ServerInfo {
   id: string;
   name: string;
@@ -103,8 +105,9 @@ export interface ServerStats {
   mounts: DiskMount[];
   processes: ProcessInfo[];
   containers?: ContainerStats[];
-  /** False when the Docker socket is unreachable (agent logs a warning). */
-  dockerAvailable?: boolean;
+  /** Whether the agent could read Docker and PM2. Only sent live. */
+  dockerStatus?: SourceStatus;
+  pm2Status?: SourceStatus;
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];
