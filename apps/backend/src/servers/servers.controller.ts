@@ -23,60 +23,42 @@ export class ServersController {
 
   @Get(':serverId/ports')
   async getPorts(@Param('serverId') serverId: string) {
-    if (!this.metricRepo) return [];
-    try {
-      const snapshot = await this.metricRepo.findOne({
-        where: { serverId },
-        order: { timestamp: 'DESC' },
-      });
-      return snapshot?.ports || [];
-    } catch (err) {
-      this.logger.error(`Failed to fetch ports for ${serverId}: ${(err as Error).message}`);
-      return [];
-    }
+    return (await this.findLatest(serverId))?.ports ?? [];
   }
 
   @Get(':serverId/containers')
   async getContainers(@Param('serverId') serverId: string) {
-    if (!this.metricRepo) return [];
-    try {
-      const snapshot = await this.metricRepo.findOne({
-        where: { serverId },
-        order: { timestamp: 'DESC' },
-      });
-      return snapshot?.containers || [];
-    } catch (err) {
-      this.logger.error(`Failed to fetch containers for ${serverId}: ${(err as Error).message}`);
-      return [];
-    }
+    return (await this.findLatest(serverId))?.containers ?? [];
   }
 
   @Get(':serverId/processes')
   async getProcesses(@Param('serverId') serverId: string) {
-    if (!this.metricRepo) return [];
-    try {
-      const snapshot = await this.metricRepo.findOne({
-        where: { serverId },
-        order: { timestamp: 'DESC' },
-      });
-      return snapshot?.processes || [];
-    } catch (err) {
-      this.logger.error(`Failed to fetch processes for ${serverId}: ${(err as Error).message}`);
-      return [];
-    }
+    return (await this.findLatest(serverId))?.processes ?? [];
   }
 
   @Get(':serverId/metrics/latest')
   async getLatest(@Param('serverId') serverId: string) {
+    const latest = await this.findLatest(serverId);
+    if (!latest) return null;
+    return {
+      ...latest,
+      timestamp: latest.timestamp.getTime(),
+      mounts: latest.mounts ?? [],
+      processes: latest.processes ?? [],
+      containers: latest.containers ?? [],
+      ports: latest.ports ?? [],
+      // Only sent live. Charts and alerts have their own endpoints.
+      history: [],
+      alerts: [],
+    };
+  }
+
+  private async findLatest(serverId: string): Promise<MetricSnapshotEntity | null> {
     if (!this.metricRepo) return null;
     try {
-      const snapshot = await this.metricRepo.findOne({
-        where: { serverId },
-        order: { timestamp: 'DESC' },
-      });
-      if (!snapshot) return null;
-      return snapshot.raw;
-    } catch {
+      return await this.metricRepo.findOne({ where: { serverId }, order: { timestamp: 'DESC' } });
+    } catch (err) {
+      this.logger.error(`Failed to fetch latest report for ${serverId}: ${(err as Error).message}`);
       return null;
     }
   }

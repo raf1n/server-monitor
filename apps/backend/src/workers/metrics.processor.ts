@@ -45,7 +45,6 @@ type NormalizedMetrics = {
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];
-  raw: Record<string, unknown>;
 };
 
 // One job at a time: alert state is read, advanced and written per sample.
@@ -123,7 +122,6 @@ export class MetricsProcessor extends WorkerHost {
       ports: Array.isArray(data.ports) ? (data.ports as PortInfo[]) : [],
       history: Array.isArray(data.history) ? (data.history as MetricPoint[]) : [],
       alerts: Array.isArray(data.alerts) ? (data.alerts as AlertEvent[]) : [],
-      raw: data.raw,
     };
   }
 
@@ -148,9 +146,6 @@ export class MetricsProcessor extends WorkerHost {
       processes: data.processes as unknown as Record<string, unknown>[],
       containers: data.containers as unknown as Record<string, unknown>[],
       ports: data.ports as unknown as Record<string, unknown>[],
-      history: data.history as unknown as Record<string, unknown>[],
-      alerts: data.alerts as unknown as Record<string, unknown>[],
-      raw: data.raw,
       timestamp: new Date(data.timestamp),
     };
 
