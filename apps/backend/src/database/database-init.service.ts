@@ -63,28 +63,10 @@ export class DatabaseInitService implements OnModuleInit {
         this.logger.log(`${table} is already a hypertable`);
       }
 
-      // Compression: TimescaleDB 2.28+ requires columnstore to be enabled
-      // before add_compression_policy works. Try the classic API first, then
-      // the columnstore path, and degrade gracefully on older/newer versions
-      // rather than failing boot (retention still applies).
       try {
-        await this.dataSource.query(
-          "SELECT add_compression_policy($1, INTERVAL '1 day', if_not_exists => TRUE)",
-          [table],
-        );
-      } catch {
-        try {
-          await this.dataSource.query(
-            'CALL convert_to_columnstore($1, if_not_columnstore => TRUE)',
-            [table],
-          );
-          await this.dataSource.query(
-            "CALL add_columnstore_policy($1, INTERVAL '1 day', if_not_exists => TRUE)",
-            [table],
-          );
-        } catch (err) {
-          this.logger.warn(`Compression setup skipped for ${table}: ${(err as Error).message}`);
-        }
+        await this.setupCompression(table);
+      } catch (err) {
+        this.logger.warn(`Compression setup skipped for ${table}: ${(err as Error).message}`);
       }
 
       await this.dataSource.query(
@@ -94,6 +76,31 @@ export class DatabaseInitService implements OnModuleInit {
     }
 
     this.logger.log(`TimescaleDB hypertables configured with ${retentionDays}-day retention`);
+  }
+
+  private async setupCompression(table: string) {
+    // Only whole chunks are compressed. The default of 7 days per chunk would mean that
+    // data is deleted before it is compressed.
+    await this.dataSource.query("SELECT set_chunk_time_interval($1, INTERVAL '1 day')", [table]);
+
+    const [{ compression_enabled: enabled }] = await this.dataSource.query(
+      'SELECT compression_enabled FROM timescaledb_information.hypertables WHERE hypertable_name = $1',
+      [table],
+    );
+    if (!enabled) {
+      // The columns of every unique index have to be part of the order or the segment.
+      await this.dataSource.query(
+        `ALTER TABLE "${table}" SET (
+           timescaledb.compress,
+           timescaledb.compress_segmentby = '"serverId"',
+           timescaledb.compress_orderby = '"timestamp" DESC, id'
+         )`,
+      );
+    }
+    await this.dataSource.query(
+      "SELECT add_compression_policy($1, INTERVAL '1 day', if_not_exists => TRUE)",
+      [table],
+    );
   }
 
   private async seedAdminUser() {

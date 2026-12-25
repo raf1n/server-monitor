@@ -30,6 +30,9 @@ const PortsPage = lazy(() =>
 const ContainersPage = lazy(() =>
   import("./components/dashboard/pages/containers-page").then((m) => ({ default: m.ContainersPage })),
 );
+const WebsitesPage = lazy(() =>
+  import("./components/dashboard/pages/websites-page").then((m) => ({ default: m.WebsitesPage })),
+);
 
 function PageLoader() {
   return (
@@ -122,6 +125,14 @@ export const router = createBrowserRouter([
         element: (
           <SuspenseWrapper>
             <PortsPage />
+          </SuspenseWrapper>
+        ),
+      },
+      {
+        path: "websites",
+        element: (
+          <SuspenseWrapper>
+            <WebsitesPage />
           </SuspenseWrapper>
         ),
       },

@@ -8,6 +8,7 @@ import { NotificationEntity } from './entities/notification.entity';
 import { SettingsEntity } from './entities/settings.entity';
 import { UserEntity } from './entities/user.entity';
 import { ApiKeyEntity } from './entities/api-key.entity';
+import { SiteCheckEntity } from './entities/site-check.entity';
 import { DatabaseInitService } from './database-init.service';
 
 @Global()
@@ -30,6 +31,7 @@ import { DatabaseInitService } from './database-init.service';
           SettingsEntity,
           UserEntity,
           ApiKeyEntity,
+          SiteCheckEntity,
         ],
         synchronize:
           config.get('NODE_ENV') === 'production'

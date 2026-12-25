@@ -7,6 +7,7 @@ import { NotificationEntity } from './entities/notification.entity';
 import { SettingsEntity } from './entities/settings.entity';
 import { UserEntity } from './entities/user.entity';
 import { ApiKeyEntity } from './entities/api-key.entity';
+import { SiteCheckEntity } from './entities/site-check.entity';
 
 /**
  * Standalone DataSource for the TypeORM CLI (migration:generate/run/revert).
@@ -27,6 +28,7 @@ export const AppDataSource = new DataSource({
     SettingsEntity,
     UserEntity,
     ApiKeyEntity,
+    SiteCheckEntity,
   ],
   migrations: [__dirname + '/migrations/*.ts'],
   migrationsTableName: 'typeorm_migrations',
