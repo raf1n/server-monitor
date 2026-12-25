@@ -7,6 +7,7 @@ import { REDIS_PUBLISHER } from '../redis/redis.module';
 import { ServersService } from '../servers/servers.service';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
 import { AlertsService } from '../alerts/alerts.service';
+import { AvailabilityService } from '../availability/availability.service';
 import type {
   AlertEvent,
   ContainerStats,
@@ -47,7 +48,8 @@ type NormalizedMetrics = {
   raw: Record<string, unknown>;
 };
 
-@Processor('metrics-ingest', { concurrency: 5 })
+// One job at a time: alert state is read, advanced and written per sample.
+@Processor('metrics-ingest', { concurrency: 1 })
 @Injectable()
 export class MetricsProcessor extends WorkerHost {
   private readonly logger = new Logger(MetricsProcessor.name);
@@ -58,6 +60,7 @@ export class MetricsProcessor extends WorkerHost {
     @InjectRepository(MetricSnapshotEntity)
     private readonly metricRepo?: Repository<MetricSnapshotEntity>,
     private readonly alertsService?: AlertsService,
+    private readonly availability?: AvailabilityService,
   ) {
     super();
   }
@@ -67,11 +70,24 @@ export class MetricsProcessor extends WorkerHost {
     const serverId = data.serverId;
     if (!serverId) return;
 
-    await this.servers.register(serverId, data.host, data.name, data.intervalMs, data.version);
+    const { name, recoveredAfterMs } = await this.servers.register(
+      serverId,
+      data.host,
+      data.name,
+      data.intervalMs,
+      data.version,
+    );
+    if (recoveredAfterMs !== null) {
+      try {
+        await this.availability?.announceRecovery(serverId, name, recoveredAfterMs);
+      } catch (e) {
+        this.logger.warn(`Recovery alert failed for ${serverId}: ${(e as Error).message}`);
+      }
+    }
 
     await this.persistSnapshot(data);
 
-    await this.evaluateAlerts(data);
+    await this.evaluateAlerts(data, name);
 
     await this.publishStats(data);
   }
@@ -151,19 +167,27 @@ export class MetricsProcessor extends WorkerHost {
       .execute();
   }
 
-  private async evaluateAlerts(data: NormalizedMetrics): Promise<void> {
+  private async evaluateAlerts(data: NormalizedMetrics, name: string): Promise<void> {
     if (!this.alertsService) return;
 
     try {
-      await this.alertsService.evaluateAndCreate(data.serverId, data.cpu, data.memory, data.disk);
+      await this.alertsService.evaluateMetrics({
+        serverId: data.serverId,
+        name,
+        timestamp: data.timestamp,
+        intervalMs: data.intervalMs,
+        cpu: data.cpu,
+        memory: data.memory,
+        disk: data.disk,
+      });
     } catch (e) {
       this.logger.warn(`Alert evaluation failed for ${data.serverId}: ${(e as Error).message}`);
     }
 
-    await this.evaluateContainerAlerts(data);
+    await this.evaluateContainerAlerts(data, name);
   }
 
-  private async evaluateContainerAlerts(data: NormalizedMetrics): Promise<void> {
+  private async evaluateContainerAlerts(data: NormalizedMetrics, name: string): Promise<void> {
     if (!this.alertsService || !data.containers) return;
 
     for (const c of data.containers) {
@@ -176,26 +200,14 @@ export class MetricsProcessor extends WorkerHost {
 
       if (prevState === 'running' && c.state === 'exited') {
         try {
-          const alert = await this.alertsService.create({
+          await this.alertsService.raise({
             serverId: data.serverId,
             title: `Container crashed: ${c.name}`,
-            message: `Container ${c.name} (${c.image}) exited unexpectedly on ${data.serverId}. Status: ${c.status}`,
+            message: `Container ${c.name} (${c.image}) exited unexpectedly on ${name}. Status: ${c.status}`,
             severity: 'warning',
             source: 'container.monitor',
             sourceId: `container-crash-${c.id}`,
-            timestamp: new Date(),
-            acknowledged: false,
           });
-
-          this.alertsService['notificationsService']?.dispatchFromAlert({
-            id: alert.id,
-            serverId: data.serverId,
-            title: alert.title,
-            message: alert.message,
-            severity: alert.severity,
-          });
-
-          this.alertsService['statsGateway']?.emitAlert(data.serverId, alert);
         } catch (e) {
           this.logger.warn(`Container alert failed for ${c.name}: ${(e as Error).message}`);
         }

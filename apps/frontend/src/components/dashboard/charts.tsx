@@ -19,7 +19,7 @@ const AXIS_COLOR = "hsl(var(--muted-foreground))";
 
 function formatAxisTime(ts: number, timeRange: TimeRange): string {
   const d = new Date(ts);
-  if (timeRange === "24h") {
+  if (timeRange === "24h" || timeRange === "7d") {
     return d.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",

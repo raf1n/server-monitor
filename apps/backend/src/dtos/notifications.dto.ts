@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsNumberString } from 'class-validator';
+import { IsIn, IsOptional, IsString, IsNumberString } from 'class-validator';
 
 export class ListNotificationsQuery {
   @IsOptional()
@@ -16,4 +16,21 @@ export class ListNotificationsQuery {
   @IsOptional()
   @IsNumberString()
   offset?: string;
+}
+
+export class TestNotificationDto {
+  @IsIn(['email', 'webhook', 'discord', 'telegram'])
+  type!: string;
+
+  @IsOptional()
+  @IsString()
+  destination?: string;
+
+  @IsOptional()
+  @IsString()
+  botToken?: string;
+
+  @IsOptional()
+  @IsString()
+  serverId?: string;
 }

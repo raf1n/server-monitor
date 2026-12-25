@@ -46,7 +46,7 @@ export function connect(dispatch: any, getState: () => any) {
       const latestPoint = updated.history?.[updated.history.length - 1];
       dispatch(setStats(updated));
       if (latestPoint) {
-        dispatch(appendToChartHistory(latestPoint));
+        dispatch(appendToChartHistory({ point: latestPoint, range: getState().servers.timeRange }));
       }
     }, 2000);
 
@@ -87,7 +87,7 @@ export function connect(dispatch: any, getState: () => any) {
     const latestPoint = data.history?.[data.history.length - 1];
     dispatch(setStats(data));
     if (latestPoint) {
-      dispatch(appendToChartHistory(latestPoint));
+      dispatch(appendToChartHistory({ point: latestPoint, range: getState().servers.timeRange }));
     }
   });
 

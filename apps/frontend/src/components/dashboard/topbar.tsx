@@ -43,7 +43,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { TIME_RANGE_LABELS, TIME_RANGE_SHORT } from "@/lib/types";
+import { TIME_RANGES } from "@/lib/types";
 import type { ServerStatus, TimeRange } from "@/lib/types";
 import type { ConnectionState } from "@/features/socket/socketSlice";
 
@@ -167,12 +167,12 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
         <Select value={timeRange} onValueChange={(v) => dispatch(setTimeRange(v as TimeRange))}>
           <SelectTrigger className="h-9 w-[90px] border-border bg-secondary/50 text-xs sm:w-[110px] md:w-[130px] md:text-sm">
             <Clock className="mr-1 h-3.5 w-3.5 shrink-0 text-muted-foreground md:mr-1.5 md:h-4 md:w-4" />
-            <SelectValue>{TIME_RANGE_SHORT[timeRange]}</SelectValue>
+            <SelectValue>{TIME_RANGES[timeRange].short}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {(Object.keys(TIME_RANGE_LABELS) as TimeRange[]).map((r) => (
+            {(Object.keys(TIME_RANGES) as TimeRange[]).map((r) => (
               <SelectItem key={r} value={r}>
-                {TIME_RANGE_LABELS[r]}
+                {TIME_RANGES[r].label}
               </SelectItem>
             ))}
           </SelectContent>

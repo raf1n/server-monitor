@@ -9,7 +9,7 @@ import type {
   TimeRange,
 } from "./types";
 
-import { TIME_RANGE_POINTS } from "./types";
+import { TIME_RANGES } from "./types";
 
 export const DEMO_SERVERS: ServerInfo[] = [
   {
@@ -221,21 +221,14 @@ function makeDemoAlerts(serverName: string): AlertEvent[] {
   }));
 }
 
-const RANGE_MS: Record<TimeRange, number> = {
-  "5m": 300_000,
-  "1h": 3_600_000,
-  "24h": 86_400_000,
-};
-
 export function generateDemoStats(
   server: ServerInfo,
   timeRange: TimeRange = "5m",
 ): ServerStats {
   const now = Date.now();
-  const intervalMs =
-    server.agentIntervalMs ??
-    Math.round(RANGE_MS[timeRange] / TIME_RANGE_POINTS[timeRange]);
-  const points = Math.min(Math.floor(RANGE_MS[timeRange] / intervalMs), 96);
+  const { rangeMs, bucketMs } = TIME_RANGES[timeRange];
+  const intervalMs = Math.max(server.agentIntervalMs ?? 0, bucketMs);
+  const points = Math.floor(rangeMs / intervalMs);
   let cpu = 30 + Math.random() * 25;
   let memory = 45 + Math.random() * 20;
   let disk = 55 + Math.random() * 15;

@@ -10,7 +10,7 @@ import { useGetMeQuery } from "@/features/auth/authApi";
 import { selectAlerts } from "@/features/alerts/alertsSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { connectSocket } from "@/features/socket/socketActions";
-import type { TimeRange } from "@/lib/types";
+import { TIME_RANGES, type TimeRange } from "@/lib/types";
 
 const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
 
@@ -36,7 +36,8 @@ export default function DashboardLayout() {
     initRef.current = true;
 
     const urlServer = searchParams.get("server") || servers[0]?.id || selectedId || "";
-    const urlRange = (searchParams.get("range") as TimeRange) || timeRange || "5m";
+    const requestedRange = searchParams.get("range") ?? "";
+    const urlRange = requestedRange in TIME_RANGES ? (requestedRange as TimeRange) : timeRange;
 
     if (urlServer && urlServer !== selectedId) {
       dispatch(selectServer(urlServer));
@@ -50,6 +51,8 @@ export default function DashboardLayout() {
 
   useEffect(() => {
     const unsubscribe = store.subscribe(() => {
+      // Until the URL has been read, writing it would discard the requested server and range.
+      if (!initRef.current) return;
       const state = store.getState();
       const p = new URLSearchParams();
       p.set("server", state.servers.selectedId);

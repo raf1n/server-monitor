@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { NotificationEntity } from '../database/entities/notification.entity';
 import { NotificationDestinationResolver } from './notification-destination-resolver';
+import { TestNotificationDto } from '../dtos/notifications.dto';
 import { NotificationDeliveryService } from './notification-delivery.service';
 
 @Injectable()
@@ -77,7 +78,7 @@ export class NotificationsService {
           meta: { alertId: alert.id },
         });
 
-        await this.send(notification);
+        await this.send(notification, dest.telegramBotToken);
       } catch (err) {
         this.logger.error(
           `Failed to dispatch ${dest.type} notification: ${(err as Error).message}`,
@@ -86,12 +87,35 @@ export class NotificationsService {
     }
   }
 
-  async send(notification: NotificationEntity): Promise<void> {
+  async send(notification: NotificationEntity, telegramBotToken?: string): Promise<void> {
     try {
-      await this.deliveryService.send(notification);
+      await this.deliveryService.send(notification, telegramBotToken);
       await this.markSent(notification.id);
     } catch (err) {
       await this.markFailed(notification.id, (err as Error).message);
+    }
+  }
+
+  /** Sends a test message. Blank fields fall back to the configured channel. */
+  async sendTest(input: TestNotificationDto): Promise<{ success: boolean; error?: string }> {
+    const configured = (await this.destinationResolver.resolve(input.serverId)).find(
+      (d) => d.type === input.type,
+    );
+    try {
+      await this.deliveryService.send(
+        {
+          type: input.type,
+          destination: input.destination || configured?.destination,
+          title: 'Test notification',
+          message: 'Server Monitor can reach this channel.',
+          severity: 'info',
+          createdAt: new Date(),
+        },
+        input.botToken || configured?.telegramBotToken,
+      );
+      return { success: true };
+    } catch (err) {
+      return { success: false, error: (err as Error).message };
     }
   }
 

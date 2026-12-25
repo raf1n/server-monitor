@@ -1,6 +1,6 @@
-import { Controller, Get, Param, Query, ParseUUIDPipe, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Param, Query, ParseUUIDPipe, UseGuards } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
-import { ListNotificationsQuery } from '../dtos/notifications.dto';
+import { ListNotificationsQuery, TestNotificationDto } from '../dtos/notifications.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 
@@ -18,6 +18,12 @@ export class NotificationsController {
       limit: query.limit ? parseInt(query.limit, 10) : 50,
       offset: query.offset ? parseInt(query.offset, 10) : 0,
     });
+  }
+
+  @Post('test')
+  @HttpCode(200)
+  async sendTest(@Body() body: TestNotificationDto) {
+    return this.notifications.sendTest(body);
   }
 
   @Get(':id')

@@ -218,7 +218,8 @@ server-monitor/
 
 ### Notification Channels
 
-Set these in `.env` to enable alert dispatch:
+Set channel addresses on the Settings page, where **Send test** checks each one, or in `.env`.
+Email also needs a mail server, which is set only in `.env`:
 
 | Variable                       | Channel                                    |
 | ------------------------------ | ------------------------------------------ |
@@ -226,6 +227,19 @@ Set these in `.env` to enable alert dispatch:
 | `WEBHOOK_URL`                  | HTTP POST URL for generic webhook dispatch |
 | `TELEGRAM_BOT_TOKEN`           | Telegram bot token                         |
 | `TELEGRAM_CHAT_ID`             | Telegram chat/group ID                     |
+| `SMTP_HOST`                    | Mail server for email alerts               |
+| `SMTP_PORT`                    | Mail server port (default: `587`)          |
+| `SMTP_USER`                    | Mail server username, if it needs one      |
+| `SMTP_PASSWORD`                | Mail server password, if it needs one      |
+| `SMTP_FROM`                    | Sender address (default: `SMTP_USER`)      |
+| `NOTIFICATION_EMAIL`           | Address that receives email alerts         |
+
+### When alerts are sent
+
+- **Server down:** after 3 missed reports, and never sooner than 60 seconds. A second alert says when it is back.
+- **CPU and memory:** after 3 minutes over the threshold. Change this with the `alert.sustain.minutes` setting (`PUT /api/settings`).
+- **Disk:** as soon as it is over the threshold.
+- Each incident sends one alert, one more if a warning becomes critical, and one when it has been back to normal for 3 minutes.
 
 ## Authentication
 

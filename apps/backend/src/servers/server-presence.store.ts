@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { offlineAfterMs } from './offline-threshold';
 
 export interface ServerPresence {
   id: string;
@@ -94,7 +95,7 @@ export class ServerPresenceStore {
       const dyn = this.memory.get(s.id);
       merged.set(s.id, {
         ...s,
-        status: dyn ? this.computeStatus(dyn.lastSeen, now, dyn.status) : 'offline',
+        status: dyn ? this.computeStatus(dyn, now) : 'offline',
         agentIntervalMs: dyn?.agentIntervalMs,
         agentVersion: dyn?.agentVersion,
       });
@@ -109,15 +110,6 @@ export class ServerPresenceStore {
     return Array.from(merged.values());
   }
 
-  markStale(thresholdMs: number) {
-    const threshold = Date.now() - thresholdMs;
-    for (const server of this.memory.values()) {
-      if (server.lastSeen < threshold) {
-        server.status = 'offline';
-      }
-    }
-  }
-
   private seedDemoServers() {
     for (const server of STATIC_SERVERS) {
       this.memory.set(server.id, { ...server, status: 'offline', lastSeen: 0 });
@@ -130,17 +122,15 @@ export class ServerPresenceStore {
       name: server.name,
       host: server.host,
       region: server.region,
-      status: this.computeStatus(server.lastSeen, now, server.status),
+      status: this.computeStatus(server, now),
       agentIntervalMs: server.agentIntervalMs,
       agentVersion: server.agentVersion,
     };
   }
 
-  private computeStatus(
-    lastSeen: number,
-    now: number,
-    current: DynamicServer['status'],
-  ): DynamicServer['status'] {
-    return now - lastSeen > 30_000 ? 'offline' : current;
+  private computeStatus(server: DynamicServer, now: number): DynamicServer['status'] {
+    return now - server.lastSeen > offlineAfterMs(server.agentIntervalMs)
+      ? 'offline'
+      : server.status;
   }
 }

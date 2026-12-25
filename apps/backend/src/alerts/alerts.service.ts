@@ -6,6 +6,9 @@ import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StatsGateway } from '../websocket/stats.gateway';
 import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { formatDuration } from '../common/format-duration';
+import { offlineAfterMs } from '../servers/offline-threshold';
+import { advance, IncidentEvent, IncidentState } from './metric-incident';
 import type Redis from 'ioredis';
 
 export interface Thresholds {
@@ -15,6 +18,37 @@ export interface Thresholds {
   memWarn: number;
   diskCritical: number;
 }
+
+export interface MetricSample {
+  serverId: string;
+  name: string;
+  timestamp: number;
+  intervalMs?: number;
+  cpu: number;
+  memory: number;
+  disk: number;
+}
+
+export interface RaiseAlertInput {
+  serverId: string;
+  title: string;
+  message: string;
+  severity: 'critical' | 'warning' | 'info';
+  source: string;
+  sourceId?: string;
+}
+
+type MetricKey = 'cpu' | 'memory' | 'disk';
+
+const METRICS: Record<MetricKey, { label: string; alertTitle: string }> = {
+  cpu: { label: 'CPU', alertTitle: 'High CPU usage' },
+  memory: { label: 'Memory', alertTitle: 'High memory usage' },
+  disk: { label: 'Disk', alertTitle: 'Disk almost full' },
+};
+
+const DEFAULT_SUSTAIN_MINUTES = 3;
+const RECOVER_MS = 3 * 60_000;
+const INCIDENT_TTL_SECONDS = 7 * 86_400;
 
 const DEFAULT_THRESHOLDS: Thresholds = {
   cpuCritical: 85,
@@ -158,123 +192,90 @@ export class AlertsService {
     return t;
   }
 
-  async loadCooldownMinutes(): Promise<number> {
-    if (!this.settingsService) return 5;
-    const raw = await this.settingsService.get('alert.cooldown');
-    if (raw) {
-      const n = Number(raw);
-      if (n > 0) return n;
-    }
-    return 5;
+  private async loadSustainMs(serverId: string): Promise<number> {
+    const raw = await this.settingsService?.getWithFallback('alert.sustain.minutes', serverId);
+    const minutes = raw ? Number(raw) : NaN;
+    return (minutes >= 0 ? minutes : DEFAULT_SUSTAIN_MINUTES) * 60_000;
   }
 
-  async evaluateAndCreate(
-    serverId: string,
-    cpu: number,
-    memory: number,
-    disk: number,
-  ): Promise<void> {
+  /** Saves an alert, then notifies channels and open dashboards. Throws if saving fails. */
+  async raise(input: RaiseAlertInput): Promise<AlertEntity> {
+    const alert = await this.create({ ...input, acknowledged: false });
+
+    this.notificationsService
+      ?.dispatchFromAlert({
+        id: alert.id,
+        serverId: alert.serverId,
+        title: alert.title,
+        message: alert.message,
+        severity: alert.severity,
+      })
+      .catch((err: Error) => this.logger.error(`Notification dispatch failed: ${err.message}`));
+
+    this.statsGateway?.emitAlert(input.serverId, alert);
+    return alert;
+  }
+
+  /** Raises an alert when a metric incident starts, escalates or ends. */
+  async evaluateMetrics(sample: MetricSample): Promise<void> {
+    const { serverId } = sample;
     const thresholds = await this.loadThresholds(serverId);
-    const cooldownMs = (await this.loadCooldownMinutes()) * 60_000;
-    const now = Date.now();
+    const sustainMs = await this.loadSustainMs(serverId);
+    const limits: Record<
+      MetricKey,
+      { warn: number | null; critical: number; sustainMs: number }
+    > = {
+      cpu: { warn: thresholds.cpuWarn, critical: thresholds.cpuCritical, sustainMs },
+      memory: { warn: thresholds.memWarn, critical: thresholds.memCritical, sustainMs },
+      disk: { warn: null, critical: thresholds.diskCritical, sustainMs: 0 },
+    };
 
-    const checks: Array<{
-      key: string;
-      title: string;
-      message: string;
-      severity: string;
-      fired: boolean;
-    }> = [];
+    const stateKey = `alert:incidents:${serverId}`;
+    const stored = await this.redis.get(stateKey);
+    const states: Partial<Record<MetricKey, IncidentState>> = stored ? JSON.parse(stored) : {};
 
-    // CPU
-    if (cpu > thresholds.cpuCritical) {
-      checks.push({
-        key: `cpu-critical:${serverId}`,
-        title: 'High CPU Usage',
-        message: `CPU at ${cpu}% on ${serverId}`,
-        severity: 'critical',
-        fired: false,
+    for (const metric of Object.keys(METRICS) as MetricKey[]) {
+      const { state, event } = advance(states[metric] ?? null, {
+        timestamp: sample.timestamp,
+        value: sample[metric],
+        recoverMs: RECOVER_MS,
+        maxGapMs: offlineAfterMs(sample.intervalMs),
+        ...limits[metric],
       });
-    } else if (cpu > thresholds.cpuWarn) {
-      checks.push({
-        key: `cpu-warn:${serverId}`,
-        title: 'High CPU Usage',
-        message: `CPU at ${cpu}% on ${serverId}`,
-        severity: 'warning',
-        fired: false,
-      });
-    }
-
-    // Memory
-    if (memory > thresholds.memCritical) {
-      checks.push({
-        key: `mem-critical:${serverId}`,
-        title: 'Memory Pressure',
-        message: `Memory at ${memory}% on ${serverId}`,
-        severity: 'critical',
-        fired: false,
-      });
-    } else if (memory > thresholds.memWarn) {
-      checks.push({
-        key: `mem-warn:${serverId}`,
-        title: 'Memory Pressure',
-        message: `Memory at ${memory}% on ${serverId}`,
-        severity: 'warning',
-        fired: false,
-      });
-    }
-
-    // Disk
-    if (disk > thresholds.diskCritical) {
-      checks.push({
-        key: `disk-critical:${serverId}`,
-        title: 'Disk Almost Full',
-        message: `Disk at ${disk}% on ${serverId}`,
-        severity: 'critical',
-        fired: false,
-      });
-    }
-
-    for (const check of checks) {
-      const cooldownKey = `alert:lastFired:${check.key}`;
-
-      // Atomic cooldown: SET NX EX only succeeds if no cooldown is active.
-      // Redis TTL handles cleanup (survives restarts + multi-replica).
-      const claimed = await this.redis.set(
-        cooldownKey,
-        now,
-        'EX',
-        Math.ceil(cooldownMs / 1000),
-        'NX',
-      );
-      if (claimed !== 'OK') continue;
-
       try {
-        const alert = await this.create({
-          serverId,
-          title: check.title,
-          message: check.message,
-          severity: check.severity,
-          source: 'threshold.monitor',
-          timestamp: new Date(now),
-          acknowledged: false,
-        });
-
-        this.notificationsService?.dispatchFromAlert({
-          id: alert.id,
-          serverId,
-          title: alert.title,
-          message: alert.message,
-          severity: alert.severity,
-        });
-
-        this.statsGateway?.emitAlert(serverId, alert);
+        if (event) await this.raise(this.describe(metric, event, sample));
+        states[metric] = state;
       } catch (err) {
-        // Don't burn the cooldown on a failed save — release it so the next
-        // sample gets a fresh chance to alert.
-        await this.redis.del(cooldownKey).catch(() => undefined);
+        // Keep the old state so the next sample produces the event again.
         this.logger.warn(`Failed to create alert for ${serverId}: ${(err as Error).message}`);
       }
     }
+
+    await this.redis.set(stateKey, JSON.stringify(states), 'EX', INCIDENT_TTL_SECONDS);
+  }
+
+  private describe(
+    metric: MetricKey,
+    event: IncidentEvent,
+    sample: MetricSample,
+  ): RaiseAlertInput {
+    const { label, alertTitle } = METRICS[metric];
+    const value = Math.round(sample[metric] * 10) / 10;
+    const base = { serverId: sample.serverId, source: 'threshold.monitor' };
+
+    if (event.type === 'resolve') {
+      return {
+        ...base,
+        severity: 'info',
+        title: `${label} usage back to normal on ${sample.name}`,
+        message: `${label} is at ${value}% on ${sample.name}. It was high for ${formatDuration(event.durationMs)}.`,
+      };
+    }
+    return {
+      ...base,
+      severity: event.level,
+      title: `${alertTitle} on ${sample.name}`,
+      message: `${label} is at ${value}% on ${sample.name}.`,
+    };
   }
 }

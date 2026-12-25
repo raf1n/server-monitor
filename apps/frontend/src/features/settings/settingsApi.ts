@@ -20,8 +20,15 @@ const settingsApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: ["Settings"],
     }),
+    testNotification: build.mutation<
+      { success: boolean; error?: string },
+      { type: string; destination: string; botToken?: string; serverId?: string }
+    >({
+      query: (body) => ({ url: "/notifications/test", method: "POST", body }),
+    }),
   }),
   overrideExisting: false,
 });
 
-export const { useGetSettingsQuery, useSaveSettingsMutation } = settingsApi;
+export const { useGetSettingsQuery, useSaveSettingsMutation, useTestNotificationMutation } =
+  settingsApi;

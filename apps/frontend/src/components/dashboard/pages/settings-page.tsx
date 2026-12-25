@@ -3,8 +3,17 @@ import { Bell, Eye, Gauge, Globe, RefreshCw, Save, Server } from "lucide-react";
 import { useAppSelector, useAppDispatch } from "@/store";
 import { selectSelectedId, selectServers } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
-import { updateSetting, mergeSettings, resetDefaults } from "@/features/settings/settingsSlice";
-import { useGetSettingsQuery, useSaveSettingsMutation } from "@/features/settings/settingsApi";
+import {
+  updateSetting,
+  mergeSettings,
+  resetDefaults,
+  toBackendSettings,
+} from "@/features/settings/settingsSlice";
+import {
+  useGetSettingsQuery,
+  useSaveSettingsMutation,
+  useTestNotificationMutation,
+} from "@/features/settings/settingsApi";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -56,6 +65,49 @@ function SettingRow({ label, description, control }: SettingRowProps) {
   );
 }
 
+interface SendTestButtonProps {
+  type: "email" | "webhook" | "discord" | "telegram";
+  destination: string;
+  botToken?: string;
+  serverId?: string;
+}
+
+function SendTestButton(props: SendTestButtonProps) {
+  const [sendTest, { isLoading }] = useTestNotificationMutation();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const handleClick = async () => {
+    setResult(null);
+    try {
+      const { success, error } = await sendTest(props).unwrap();
+      setResult({ ok: success, text: success ? "Sent" : (error ?? "Could not send") });
+    } catch {
+      setResult({ ok: false, text: "Could not reach the server" });
+    }
+  };
+
+  return (
+    <div className="flex items-center justify-end gap-2">
+      <span
+        role="status"
+        className={`text-xs ${result?.ok ? "text-muted-foreground" : "text-destructive"}`}
+      >
+        {result?.text}
+      </span>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-7 text-xs"
+        aria-label={`Send test to ${props.type}`}
+        disabled={isLoading || import.meta.env.VITE_API_URL === undefined}
+        onClick={handleClick}
+      >
+        {isLoading ? "Sending..." : "Send test"}
+      </Button>
+    </div>
+  );
+}
+
 export function SettingsPage() {
   const dispatch = useAppDispatch();
   const settings = useAppSelector(selectSettings);
@@ -82,22 +134,13 @@ export function SettingsPage() {
     dispatch(updateSetting({ key, value }));
   };
 
-  const KEY_MAP: Record<string, string> = {
-    cpuCriticalThreshold: "threshold.cpu.critical",
-    cpuWarnThreshold: "threshold.cpu.warn",
-    memCriticalThreshold: "threshold.mem.critical",
-    memWarnThreshold: "threshold.mem.warn",
-    diskCriticalThreshold: "threshold.disk.critical",
-  };
-
   const handleSave = async () => {
     if (import.meta.env.VITE_API_URL === undefined) return;
     try {
-      const entries: Record<string, string> = {};
-      for (const [k, v] of Object.entries(settings)) {
-        entries[KEY_MAP[k] ?? k] = String(v);
-      }
-      await saveSettings({ settings: entries, serverId: scopeServerId }).unwrap();
+      await saveSettings({
+        settings: toBackendSettings(settings),
+        serverId: scopeServerId,
+      }).unwrap();
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
     } catch (err) {
@@ -325,6 +368,11 @@ export function SettingsPage() {
                 />
               }
             />
+            <SendTestButton
+              type="email"
+              destination={settings.notificationEmail}
+              serverId={scopeServerId}
+            />
             <Separator />
             <SettingRow
               label="Webhook URL"
@@ -338,6 +386,11 @@ export function SettingsPage() {
                 />
               }
             />
+            <SendTestButton
+              type="webhook"
+              destination={settings.notificationWebhook}
+              serverId={scopeServerId}
+            />
             <Separator />
             <SettingRow
               label="Discord Webhook"
@@ -350,6 +403,11 @@ export function SettingsPage() {
                   className="h-8 w-52 border-border bg-secondary/50 text-xs"
                 />
               }
+            />
+            <SendTestButton
+              type="discord"
+              destination={settings.notificationDiscord}
+              serverId={scopeServerId}
             />
             <Separator />
             <SettingRow
@@ -376,6 +434,12 @@ export function SettingsPage() {
                   className="h-8 w-52 border-border bg-secondary/50 text-xs"
                 />
               }
+            />
+            <SendTestButton
+              type="telegram"
+              destination={settings.notificationTelegramChatId}
+              botToken={settings.notificationTelegramBotToken}
+              serverId={scopeServerId}
             />
           </SettingsSection>
 

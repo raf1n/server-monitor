@@ -1,7 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
-import type { ServerStats, MetricPoint } from "@/lib/types";
-import { HISTORY_BUFFER } from "@/lib/types";
+import type { ServerStats, MetricPoint, TimeRange } from "@/lib/types";
+import { appendPoint } from "./chart-points";
 import { statsApi } from "./statsApi";
 
 export interface StatsState {
@@ -24,13 +24,20 @@ const statsSlice = createSlice({
     setChartHistory(state, action: PayloadAction<MetricPoint[]>) {
       state.chartHistory = action.payload;
     },
-    appendToChartHistory(state, action: PayloadAction<MetricPoint>) {
-      state.chartHistory = [...state.chartHistory.slice(-(HISTORY_BUFFER - 1)), action.payload];
+    appendToChartHistory(
+      state,
+      action: PayloadAction<{ point: MetricPoint; range: TimeRange }>,
+    ) {
+      state.chartHistory = appendPoint(
+        state.chartHistory,
+        action.payload.point,
+        action.payload.range,
+      );
     },
   },
   extraReducers: (builder) => {
     builder.addMatcher(statsApi.endpoints.getStatsHistory.matchFulfilled, (state, action) => {
-      if (Array.isArray(action.payload) && action.payload.length > 0) {
+      if (Array.isArray(action.payload)) {
         state.chartHistory = action.payload;
       }
     });
