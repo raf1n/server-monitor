@@ -1,50 +1,34 @@
-import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { ServerEntity } from '../database/entities/server.entity';
+import { offlineAfterMs } from './offline-threshold';
 import { ServerPresence, ServerPresenceStore } from './server-presence.store';
 
 @Injectable()
-export class ServersService implements OnModuleDestroy {
+export class ServersService {
   private readonly logger = new Logger(ServersService.name);
-  private readonly staleInterval: ReturnType<typeof setInterval>;
-  private dbOk = true;
 
   constructor(
     @InjectRepository(ServerEntity)
     private readonly serverRepo: Repository<ServerEntity>,
     private readonly presenceStore: ServerPresenceStore,
-  ) {
-    this.staleInterval = setInterval(() => void this.markStale(), 15_000);
-  }
+  ) {}
 
-  onModuleDestroy() {
-    clearInterval(this.staleInterval);
-  }
-
+  /** Records a report. `recoveredAfterMs` is set when it ends an offline period. */
   async register(
     id: string,
     host?: string,
     name?: string,
     intervalMs?: number,
     agentVersion?: string,
-  ) {
+  ): Promise<{ name: string; recoveredAfterMs: number | null }> {
     this.presenceStore.upsert(id, host, name, intervalMs, agentVersion);
-
-    if (!this.dbOk) return;
 
     try {
       const existing = await this.serverRepo.findOneBy({ id });
-      if (existing) {
-        await this.serverRepo.update(id, {
-          host: host || existing.host,
-          name: name || existing.name,
-          status: 'online',
-          lastSeen: new Date(),
-          intervalMs: intervalMs ?? existing.intervalMs,
-          agentVersion: agentVersion ?? existing.agentVersion,
-        });
-      } else {
+      const now = new Date();
+      if (!existing) {
         await this.serverRepo.insert({
           id,
           name: name || id,
@@ -53,12 +37,28 @@ export class ServersService implements OnModuleDestroy {
           status: 'online',
           intervalMs,
           agentVersion,
-          lastSeen: new Date(),
+          lastSeen: now,
         });
+        return { name: name || id, recoveredAfterMs: null };
       }
-    } catch {
-      this.dbOk = false;
-      this.logger.warn('DB unavailable — using in-memory storage');
+
+      const savedName = name || existing.name;
+      await this.serverRepo.update(id, {
+        host: host || existing.host,
+        name: savedName,
+        status: 'online',
+        lastSeen: now,
+        intervalMs: intervalMs ?? existing.intervalMs,
+        agentVersion: agentVersion ?? existing.agentVersion,
+      });
+      const recovered = existing.status === 'offline' && existing.lastSeen;
+      return {
+        name: savedName,
+        recoveredAfterMs: recovered ? now.getTime() - existing.lastSeen.getTime() : null,
+      };
+    } catch (err) {
+      this.logger.warn(`Could not save status of ${id}: ${(err as Error).message}`);
+      return { name: name || id, recoveredAfterMs: null };
     }
   }
 
@@ -68,46 +68,38 @@ export class ServersService implements OnModuleDestroy {
   }
 
   async getAll(): Promise<ServerPresence[]> {
-    if (this.dbOk) {
-      try {
-        const dbServers = await this.serverRepo.find({
-          order: { name: 'ASC' },
-        });
-        if (dbServers.length > 0) {
-          return dbServers.map((server) => ({
-            id: server.id,
-            name: server.name,
-            host: server.host,
-            region: server.region,
-            status: server.status as 'online' | 'degraded' | 'offline',
-            agentIntervalMs: server.intervalMs ?? undefined,
-            agentVersion: server.agentVersion,
-          }));
-        }
-      } catch {
-        this.dbOk = false;
-        this.logger.warn('DB unavailable — using in-memory storage');
+    try {
+      const dbServers = await this.serverRepo.find({
+        order: { name: 'ASC' },
+      });
+      if (dbServers.length > 0) {
+        return dbServers.map((server) => ({
+          id: server.id,
+          name: server.name,
+          host: server.host,
+          region: server.region,
+          status: server.status as 'online' | 'degraded' | 'offline',
+          agentIntervalMs: server.intervalMs ?? undefined,
+          agentVersion: server.agentVersion,
+        }));
       }
+    } catch (err) {
+      this.logger.warn(`Listing servers from memory: ${(err as Error).message}`);
     }
 
     return this.presenceStore.list();
   }
 
-  private async markStale() {
-    if (this.dbOk) {
-      try {
-        const threshold = new Date(Date.now() - 30_000);
-        await this.serverRepo.update(
-          { lastSeen: LessThan(threshold), status: 'online' },
-          { status: 'offline' },
-        );
-        return;
-      } catch {
-        this.dbOk = false;
-        this.logger.warn('DB unavailable — using in-memory storage');
-      }
-    }
+  /** Online servers that missed their reports. Silence before `observingSince` is not counted. */
+  async findSilent(observingSince: Date, now: Date): Promise<ServerEntity[]> {
+    const online = await this.serverRepo.findBy({ status: 'online' });
+    return online.filter(({ lastSeen, intervalMs }) => {
+      const silentSince = Math.max(lastSeen.getTime(), observingSince.getTime());
+      return now.getTime() - silentSince >= offlineAfterMs(intervalMs);
+    });
+  }
 
-    this.presenceStore.markStale(30_000);
+  async markOffline(id: string): Promise<void> {
+    await this.serverRepo.update(id, { status: 'offline' });
   }
 }

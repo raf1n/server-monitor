@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullModule } from '@nestjs/bullmq';
 import { MetricsProcessor } from './metrics.processor';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
+import { AvailabilityModule } from '../availability/availability.module';
 import { AlertsModule } from '../alerts/alerts.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 
@@ -32,6 +33,7 @@ export const INGEST_QUEUE = 'metrics-ingest';
     BullModule.registerQueue({ name: INGEST_QUEUE }),
     TypeOrmModule.forFeature([MetricSnapshotEntity]),
     AlertsModule,
+    AvailabilityModule,
     NotificationsModule,
   ],
   providers: [MetricsProcessor],

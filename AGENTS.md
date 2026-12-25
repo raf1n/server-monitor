@@ -15,8 +15,8 @@ pnpm workspaces at `apps/*`, `packages/*`.
 | Package | Path | Tech | Module |
 |---|---|---|---|
 | `@server-monitor/agent` | `apps/agent` | Node.js + systeminformation | CJS |
-| `@server-monitor/backend` | `apps/backend` | NestJS 10 | CJS |
-| `@server-monitor/frontend` | `apps/frontend` | React 18 + Vite 5 | ESM (type:module) |
+| `@server-monitor/backend` | `apps/backend` | NestJS 11 | CJS |
+| `@server-monitor/frontend` | `apps/frontend` | React 18 + Vite 6 | ESM (type:module) |
 | `@server-moditor/shared` | `packages/shared` | TypeScript types | CJS + ESM |
 
 ## Commands
@@ -32,6 +32,7 @@ pnpm dev:agent                  # demo agent (separate terminal)
 # Verify
 pnpm lint
 pnpm typecheck
+pnpm test
 
 # Build
 pnpm build
@@ -43,7 +44,7 @@ pnpm docker:prod:rebuild
 
 ## Critical facts
 
-- **No tests exist.** Zero test frameworks configured anywhere in the monorepo. No Jest, Vitest, or any test scripts.
+- **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent has none.
 - **No CI** (no `.github/` directory).
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.

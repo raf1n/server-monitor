@@ -56,6 +56,17 @@ const BACKEND_KEY_MAP: Record<string, keyof AppSettings> = {
   "notification.telegram.chat_id": "notificationTelegramChatId",
 };
 
+const FRONTEND_KEY_MAP = Object.fromEntries(
+  Object.entries(BACKEND_KEY_MAP).map(([backendKey, key]) => [key, backendKey]),
+);
+
+/** Settings under the names that the backend reads. */
+export function toBackendSettings(settings: AppSettings): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(settings).map(([key, value]) => [FRONTEND_KEY_MAP[key] ?? key, String(value)]),
+  );
+}
+
 function coerceValue(key: keyof AppSettings, value: string): AppSettings[keyof AppSettings] {
   const defaultVal = DEFAULTS[key];
   if (typeof defaultVal === "boolean") {
@@ -80,6 +91,9 @@ const settingsSlice = createSlice({
     },
     mergeSettings(state, action: PayloadAction<Record<string, string>>) {
       for (const [backendKey, value] of Object.entries(action.payload)) {
+        // An old copy of a renamed setting must not override the current one.
+        const currentName = FRONTEND_KEY_MAP[backendKey];
+        if (currentName && currentName in action.payload) continue;
         const frontendKey = BACKEND_KEY_MAP[backendKey] ?? backendKey;
         if (frontendKey in DEFAULTS) {
           (state.settings as Record<string, unknown>)[frontendKey] = coerceValue(

@@ -22,7 +22,7 @@ import { DiskBarChart, NetworkChart, TimeSeriesChart } from "@/components/dashbo
 import { ProcessTable } from "@/components/dashboard/process-table";
 import { PortsTable } from "@/components/dashboard/ports-table";
 import { StatCard, statusFromValue } from "@/components/dashboard/stat-card";
-import { TIME_RANGE_POINTS } from "@/lib/types";
+import { TIME_RANGES } from "@/lib/types";
 
 export function DashboardHome() {
   const stats = useAppSelector(selectStats);
@@ -42,7 +42,8 @@ export function DashboardHome() {
   const isLive = import.meta.env.VITE_API_URL !== undefined;
   useGetStatsHistoryQuery(
     { serverId: serverId!, range: timeRange },
-    { skip: !isLive || !serverId },
+    // The chart shows the last response, so a cached range must be fetched again.
+    { skip: !isLive || !serverId, refetchOnMountOrArgChange: true },
   );
   useGetLatestStatsQuery({ serverId: serverId! }, { skip: !isLive || !serverId });
 
@@ -53,19 +54,9 @@ export function DashboardHome() {
   });
 
   const history = useMemo(() => {
-    const now = Date.now();
-    const rangeMs = timeRange === "5m" ? 300_000 : timeRange === "1h" ? 3_600_000 : 86_400_000;
-    const server = allServers.find((s) => s.id === serverId);
-    let max = TIME_RANGE_POINTS[timeRange];
-    if (server?.agentIntervalMs && server.agentIntervalMs > 0) {
-      const expected = Math.floor(rangeMs / server.agentIntervalMs);
-      max = Math.min(Math.max(expected, 1), 96);
-    }
-    const inRange = chartHistory.filter((p) => now - p.timestamp <= rangeMs);
-    if (inRange.length <= max) return inRange;
-    const step = inRange.length / max;
-    return Array.from({ length: max }, (_, i) => inRange[Math.floor(i * step)]);
-  }, [chartHistory, timeRange, allServers, serverId]);
+    const oldest = Date.now() - TIME_RANGES[timeRange].rangeMs;
+    return chartHistory.filter((p) => p.timestamp >= oldest);
+  }, [chartHistory, timeRange]);
 
   const cpuData = useMemo(() => history.map((p) => ({ value: p.cpu })), [history]);
   const memData = useMemo(() => history.map((p) => ({ value: p.memory })), [history]);

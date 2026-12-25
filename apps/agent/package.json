@@ -12,14 +12,14 @@
   },
   "dependencies": {
     "dotenv": "^16.4.0",
-    "systeminformation": "^5.23.0",
+    "systeminformation": "^5.33.16",
     "@server-monitor/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",
     "typescript": "^5.2.2",
     "tsx": "^4.7.0",
-    "esbuild": "^0.24.0",
+    "esbuild": "^0.25.0",
     "eslint": "^8.49.0",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0"

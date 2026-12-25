@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Box,
   CircleOff,
@@ -17,8 +17,10 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { useGetContainersQuery } from "@/features/stats/statsApi";
 import type { ContainerStats } from "@/lib/types";
+
+const NO_CONTAINERS: ContainerStats[] = [];
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return "0";
@@ -180,27 +182,10 @@ export function ContainersPage() {
   const compactMode = settings.compactMode;
   const [search, setSearch] = useState("");
   const [filterState, setFilterState] = useState<string>("all");
-  const [apiContainers, setApiContainers] = useState<ContainerStats[]>([]);
-  const [apiLoading, setApiLoading] = useState(false);
-
-  useEffect(() => {
-    if (import.meta.env.VITE_API_URL === undefined || !serverId) {
-      setApiContainers([]);
-      return;
-    }
-
-    setApiLoading(true);
-    const controller = new AbortController();
-    api.containers
-      .list(serverId, controller.signal)
-      .then((data) => setApiContainers(Array.isArray(data) ? data : []))
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        console.warn("Failed to fetch containers:", err);
-      })
-      .finally(() => setApiLoading(false));
-    return () => controller.abort();
-  }, [serverId]);
+  const { currentData: apiContainers = NO_CONTAINERS, isFetching: apiLoading } = useGetContainersQuery(
+    { serverId: serverId! },
+    { skip: import.meta.env.VITE_API_URL === undefined || !serverId },
+  );
 
   const containers = stats?.containers ?? apiContainers;
 

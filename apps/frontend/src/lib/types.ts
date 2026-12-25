@@ -20,24 +20,18 @@ export interface Thresholds {
   diskCritical: number;
 }
 
-export type TimeRange = "5m" | "1h" | "24h";
+export type TimeRange = "5m" | "1h" | "24h" | "7d";
 
-export const TIME_RANGE_LABELS: Record<TimeRange, string> = {
-  "5m": "Last 5 minutes",
-  "1h": "Last 1 hour",
-  "24h": "Last 24 hours",
-};
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
-export const TIME_RANGE_POINTS: Record<TimeRange, number> = {
-  "5m": 30,
-  "1h": 60,
-  "24h": 96,
-};
-
-export const HISTORY_BUFFER = 5000;
-
-export const TIME_RANGE_SHORT: Record<TimeRange, string> = {
-  "5m": "5 min",
-  "1h": "1 hr",
-  "24h": "24 hrs",
+/** Chart ranges. `bucketMs` is the spacing of points, and matches the backend. */
+export const TIME_RANGES: Record<
+  TimeRange,
+  { label: string; short: string; rangeMs: number; bucketMs: number }
+> = {
+  "5m": { label: "Last 5 minutes", short: "5 min", rangeMs: 5 * MINUTE, bucketMs: 5_000 },
+  "1h": { label: "Last 1 hour", short: "1 hr", rangeMs: HOUR, bucketMs: MINUTE },
+  "24h": { label: "Last 24 hours", short: "24 hrs", rangeMs: 24 * HOUR, bucketMs: 15 * MINUTE },
+  "7d": { label: "Last 7 days", short: "7 days", rangeMs: 7 * 24 * HOUR, bucketMs: 2 * HOUR },
 };
