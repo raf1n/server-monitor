@@ -16,9 +16,11 @@ import { cn } from "@/lib/utils";
 
 const DAY_MS = 86_400_000;
 
-const STATUS: Record<SiteCheck["status"], { label: string; className: string }> = {
+const STATUS: Record<SiteCheck["status"] | "retrying", { label: string; className: string }> = {
   up: { label: "Up", className: "bg-success/15 text-success border-success/30" },
   down: { label: "Down", className: "bg-destructive/15 text-destructive border-destructive/30" },
+  // One failed check. The next one decides whether the site is down.
+  retrying: { label: "Retrying", className: "bg-warning/15 text-warning border-warning/30" },
   pending: { label: "Checking", className: "bg-muted text-muted-foreground border-border" },
 };
 
@@ -97,7 +99,7 @@ export function WebsitesPage() {
       ) : (
         <div className="space-y-2">
           {sites.map((site) => {
-            const status = STATUS[site.status];
+            const status = STATUS[site.status === "up" && site.error ? "retrying" : site.status];
             const certificate = certificateText(site.certExpiresAt);
             return (
               <Card key={site.id} className="flex items-center gap-4 border-border p-4">
