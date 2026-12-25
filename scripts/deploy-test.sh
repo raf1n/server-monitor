@@ -53,9 +53,11 @@ sudo mkdir -p /var/www/server-monitor-frontend
 echo old | sudo tee /var/www/server-monitor-frontend/index.html >/dev/null
 sudo systemctl start nginx
 deploy
-said "Another web server uses ports 80 and 443"
+said "to http://127.0.0.1:8080"
 grep -q '<div id="root">' /var/www/server-monitor-frontend/index.html || fail "old dashboard files not updated"
-sudo cp nginx-site.conf /etc/nginx/conf.d/server-monitor.conf
+# The example from the documentation has to work as it is.
+sed -n '/^```nginx/,/^```/p' DEPLOY.md | grep -v '^```' | sed "s/monitor.example.com/$DOMAIN/" |
+  sudo tee /etc/nginx/conf.d/server-monitor.conf >/dev/null
 sudo nginx -t && sudo systemctl reload nginx
 # nginx finishes reloading in the background.
 for _ in $(seq 10); do

@@ -71,7 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/raf1n/server-monitor/main/deploy.sh
   sudo bash -s -- --domain monitor.example.com
 ```
 
-It installs Docker if needed, creates all passwords, sets up HTTPS, and prints your login. Run the same command again to update. If the server already runs nginx, it leaves that alone and prints the three commands that connect the two. See [DEPLOY.md](DEPLOY.md) for details.
+It installs Docker if needed, creates all passwords, sets up HTTPS, and prints your login. Run the same command again to update. If the server already runs nginx, it leaves that alone and tells you which local address to point nginx at. See [DEPLOY.md](DEPLOY.md) for an example.
 
 ### Installing agents on servers
 

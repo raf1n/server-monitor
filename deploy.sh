@@ -157,25 +157,6 @@ start() {
   ok "Running"
 }
 
-write_nginx_config() {
-  cat >nginx-site.conf <<EOF
-server {
-    listen 80;
-    server_name ${DOMAIN};
-
-    location / {
-        proxy_pass http://$(setting WEB_HTTP);
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$host;
-        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto \$scheme;
-    }
-}
-EOF
-}
-
 https_works() {
   local _
   for _ in $(seq "$1"); do
@@ -195,16 +176,8 @@ finish() {
   if https_works "$(behind_other_server && echo 1 || echo 20)"; then
     ok "https://${DOMAIN} works"
   elif behind_other_server; then
-    write_nginx_config
-    warn "Another web server uses ports 80 and 443, so it has to pass ${DOMAIN} on. For nginx:"
-    cat <<EOF
-
-    sudo cp ${PWD}/nginx-site.conf /etc/nginx/conf.d/server-monitor.conf
-    sudo nginx -t && sudo systemctl reload nginx
-    sudo certbot --nginx -d ${DOMAIN}
-
-  For another web server: send ${DOMAIN} to http://$(setting WEB_HTTP), with WebSocket support.
-EOF
+    warn "Another web server uses ports 80 and 443. Make it send ${DOMAIN} to http://$(setting WEB_HTTP)"
+    echo "  An example for nginx is in ${PWD}/DEPLOY.md"
   else
     warn "https://${DOMAIN} does not answer yet. Check that:"
     echo "  - ${DOMAIN} points to this server's address"

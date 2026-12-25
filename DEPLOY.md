@@ -19,7 +19,24 @@ This installs Docker if needed, downloads the project to `/opt/server-monitor`, 
 
 ### On a server that already runs nginx
 
-Ports 80 and 443 are then in use, so the dashboard listens on `127.0.0.1:8080` and the script prints the commands that connect your nginx to it. Your other sites are not touched.
+Start nginx before running the script. Ports 80 and 443 are then in use, so the dashboard only listens on `127.0.0.1:8080` (or the next free port, which the script prints). The script does not touch nginx. Add this site yourself, with a certificate, because login and agents need HTTPS:
+
+```nginx
+server {
+    listen 80;
+    server_name monitor.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
 
 ## Update
 
