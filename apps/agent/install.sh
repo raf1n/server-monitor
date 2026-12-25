@@ -249,11 +249,17 @@ start_system_service() {
 }
 
 # A user service only survives logout and reboot when "linger" is allowed for the user.
+# Allowing it also starts the user's systemd if they have no login session.
 user_services_work() {
+  command -v loginctl >/dev/null || return 1
   export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
-  systemctl --user show-environment >/dev/null 2>&1 &&
-    loginctl enable-linger >/dev/null 2>&1 &&
-    [[ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" == "Linger=yes" ]]
+  loginctl --no-ask-password enable-linger >/dev/null 2>&1 || true
+  [[ "$(loginctl show-user "$(id -un)" --property=Linger 2>/dev/null)" == "Linger=yes" ]] || return 1
+  for _ in 1 2 3 4 5; do
+    systemctl --user show-environment >/dev/null 2>&1 && return
+    sleep 1
+  done
+  return 1
 }
 
 start_as_user() {

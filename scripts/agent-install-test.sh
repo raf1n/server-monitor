@@ -39,7 +39,7 @@ install --api-key "$AGENT_API_KEY" --server-id user-mode --interval 2000
 said "Running as $ME"
 expect user-mode "$PM2_SEEN"
 expect user-mode "$DOCKER_SEEN"
-systemctl --user is-active server-monitor-agent
+XDG_RUNTIME_DIR="/run/user/$(id -u)" systemctl --user is-active server-monitor-agent
 
 step "Update, keeping the settings"
 install

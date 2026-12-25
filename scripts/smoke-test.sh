@@ -41,5 +41,5 @@ get 'metrics?range=7d' | grep -q '"cpu":42' || fail "7-day chart"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then
-  BASE="$BASE" TOKEN="$TOKEN" "$@" || fail "$*"
+  BASE="$BASE" TOKEN="$TOKEN" "$@"
 fi
