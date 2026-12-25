@@ -16,6 +16,7 @@ import {
   useListApiKeysQuery,
   useRevokeApiKeyMutation,
 } from "@/features/api-keys/apiKeysApi";
+import { installCommand } from "@/features/api-keys/install-command";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -40,6 +41,25 @@ function formatDate(ts: string): string {
   });
 }
 
+function CopyLine({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className="flex items-center gap-2">
+      <code className="flex-1 rounded-md bg-muted p-3 text-sm font-mono break-all select-all">
+        {text}
+      </code>
+      <Button variant="outline" size="icon" onClick={copy} className="shrink-0" aria-label={label}>
+        {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+      </Button>
+    </div>
+  );
+}
+
 export function ApiKeysPage() {
   const { data: keys = [], isLoading } = useListApiKeysQuery();
   const [createKey, { isLoading: creating }] = useCreateApiKeyMutation();
@@ -49,7 +69,7 @@ export function ApiKeysPage() {
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [newKeyServerId, setNewKeyServerId] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [command, setCommand] = useState("");
 
   const handleCreate = async () => {
     try {
@@ -58,18 +78,18 @@ export function ApiKeysPage() {
         serverId: newKeyServerId || undefined,
       }).unwrap();
       setGeneratedKey(result.key);
+      setCommand(
+        installCommand(
+          import.meta.env.VITE_API_URL || window.location.origin,
+          result.key,
+          newKeyServerId || undefined,
+        ),
+      );
       setNewKeyLabel("");
       setNewKeyServerId("");
     } catch (err) {
       console.error("Failed to create key:", err);
     }
-  };
-
-  const handleCopy = async () => {
-    if (!generatedKey) return;
-    await navigator.clipboard.writeText(generatedKey);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
   };
 
   const handleRevoke = async (id: string) => {
@@ -304,18 +324,15 @@ export function ApiKeysPage() {
                     Save this key somewhere safe. You won't be able to see it again.
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 rounded-md bg-muted p-3 text-sm font-mono break-all select-all">
-                    {generatedKey}
-                  </code>
-                  <Button variant="outline" size="icon" onClick={handleCopy} className="shrink-0">
-                    {copied ? (
-                      <Check className="h-4 w-4 text-success" />
-                    ) : (
-                      <Copy className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
+                <CopyLine text={generatedKey} label="Copy key" />
+                <p className="pt-2 text-sm font-medium text-foreground">
+                  Add a server: paste this on it
+                </p>
+                <CopyLine text={command} label="Copy install command" />
+                <p className="text-xs text-muted-foreground">
+                  Run it as the user who runs your PM2 apps. No root is needed. To install it as a
+                  system service instead, use <code>sudo bash</code> in place of <code>bash</code>.
+                </p>
               </div>
               <DialogFooter>
                 <Button

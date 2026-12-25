@@ -15,6 +15,7 @@ import type {
   MetricPoint,
   PortInfo,
   ProcessInfo,
+  SourceStatus,
 } from '@server-monitor/shared';
 import type { MetricsIngestJob } from '../ingest/ingest.types';
 import type Redis from 'ioredis';
@@ -41,11 +42,17 @@ type NormalizedMetrics = {
   mounts: DiskMount[];
   processes: ProcessInfo[];
   containers: ContainerStats[];
-  dockerAvailable?: boolean;
+  dockerStatus?: SourceStatus;
+  pm2Status?: SourceStatus;
   ports: PortInfo[];
   history: MetricPoint[];
   alerts: AlertEvent[];
 };
+
+/** Exit code 0 is a normal finish, and 143 is what `docker stop` causes. */
+function stoppedOnPurpose(status: string): boolean {
+  return /^Exited \((0|143)\)/.test(status);
+}
 
 // One job at a time: alert state is read, advanced and written per sample.
 @Processor('metrics-ingest', { concurrency: 1 })
@@ -118,7 +125,8 @@ export class MetricsProcessor extends WorkerHost {
       mounts: Array.isArray(data.mounts) ? (data.mounts as DiskMount[]) : [],
       processes: Array.isArray(data.processes) ? (data.processes as ProcessInfo[]) : [],
       containers: Array.isArray(data.containers) ? (data.containers as ContainerStats[]) : [],
-      dockerAvailable: data.dockerAvailable,
+      dockerStatus: data.dockerStatus,
+      pm2Status: data.pm2Status,
       ports: Array.isArray(data.ports) ? (data.ports as PortInfo[]) : [],
       history: Array.isArray(data.history) ? (data.history as MetricPoint[]) : [],
       alerts: Array.isArray(data.alerts) ? (data.alerts as AlertEvent[]) : [],
@@ -193,7 +201,7 @@ export class MetricsProcessor extends WorkerHost {
       // worker restarts and is shared across replicas.
       await this.redisPub.set(stateKey, c.state, 'EX', 86400);
 
-      if (prevState === 'running' && c.state === 'exited') {
+      if (prevState === 'running' && c.state === 'exited' && !stoppedOnPurpose(c.status)) {
         try {
           await this.alertsService.raise({
             serverId: data.serverId,

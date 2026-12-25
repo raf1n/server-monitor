@@ -6,7 +6,6 @@ import {
   HttpCode,
   HttpStatus,
   UnauthorizedException,
-  PayloadTooLargeException,
   BadRequestException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,10 +35,6 @@ export class IngestController {
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
   async ingest(@Body() rawBody: Record<string, unknown>, @Headers('x-api-key') apiKey: string) {
-    const serialized = JSON.stringify(rawBody);
-    if (serialized.length > 1024 * 100) {
-      throw new PayloadTooLargeException('Payload exceeds 100KB limit');
-    }
     if (!apiKey) {
       throw new UnauthorizedException('Missing x-api-key header');
     }

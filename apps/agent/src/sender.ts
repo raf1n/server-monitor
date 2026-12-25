@@ -1,11 +1,13 @@
 import type { ServerStats } from "@server-monitor/shared";
 import { readFile, writeFile, mkdir } from "fs/promises";
-import { dirname } from "path";
+import { dirname, join } from "path";
 
 const MAX_BUFFER_SIZE = 60;
 
-const BUFFER_FILE =
-  process.env.BUFFER_FILE || "/opt/server-monitor-agent/buffer.json";
+const BUFFER_FILE = process.env.BUFFER_FILE || join(__dirname, "buffer.json");
+
+/** The backend will never accept this report, so sending it again is pointless. */
+class RejectedError extends Error {}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -39,6 +41,7 @@ export class Sender {
         await this.sendOnce(data);
         return;
       } catch (err) {
+        if (err instanceof RejectedError) throw err;
         const isLast = attempt === this.maxRetries - 1;
         if (isLast) {
           await this.bufferData(data);
@@ -56,11 +59,13 @@ export class Sender {
       const data = this.buffer[0];
       try {
         await this.sendOnce(data);
-        this.buffer.shift();
-        await this.persistBuffer();
-      } catch {
-        break;
+      } catch (err) {
+        // A refused report must not block the ones behind it.
+        if (!(err instanceof RejectedError)) break;
+        console.warn(`[sender] dropped a saved report: ${err.message}`);
       }
+      this.buffer.shift();
+      await this.persistBuffer();
     }
   }
 
@@ -104,7 +109,7 @@ export class Sender {
     }
   }
 
-  private async sendOnce(data: ServerStats): Promise<void> {
+  async sendOnce(data: ServerStats): Promise<void> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
@@ -118,7 +123,12 @@ export class Sender {
         signal: controller.signal,
       });
       if (!res.ok) {
-        throw new Error(`Ingest failed: ${res.status} ${res.statusText}`);
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        const message = body?.message ?? res.statusText;
+        const reason = `the backend answered ${res.status}: ${message}`;
+        throw res.status === 400 || res.status === 413
+          ? new RejectedError(reason)
+          : new Error(reason);
       }
     } finally {
       clearTimeout(timeout);

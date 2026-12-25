@@ -205,41 +205,10 @@ Each agent needs its own API key. There are two ways to authenticate agents:
 ### Per-server keys (recommended)
 
 1. Log in to the dashboard as admin
-2. Go to **API Keys** in the sidebar
-3. Click **Create Key**, optionally scope it to a server ID and give it a label
-4. Copy the key (shown only once) and share it with the server owner
+2. Go to **API Keys** in the sidebar and click **Create Key**. You can limit it to one server ID.
+3. Paste the command it shows you on the server to monitor
 
-On the server to monitor (must have Node.js 18+):
-
-```bash
-# Interactive — prompts for API key, server ID, and interval
-bash <(curl -fsSL https://monitor.your-domain.com/install.sh)
-
-# Fully non-interactive
-bash <(curl -fsSL https://monitor.your-domain.com/install.sh) \
-  --non-interactive \
-  --server-id srv-my-vps-01 \
-  --api-key <paste-the-key-from-dashboard>
-
-# Or partial — only override specific values, let it prompt for the rest
-API_KEY=<paste-the-key-from-dashboard> \
-  bash <(curl -fsSL https://monitor.your-domain.com/install.sh)
-```
-
-All options (`--server-id`, `--api-url`, `--api-key`, `--interval`, `--non-interactive`) can be set via CLI flags or env vars. The script has a built-in `__BACKEND_URL__` placeholder — when served from your backend, the URL is auto-detected so you won't be prompted for it.
-
-```bash
-# Manual install (no systemd):
-curl -O https://monitor.your-domain.com/agent.js
-chmod +x agent.js
-SERVER_ID=srv-my-vps-01 \
-API_URL=https://monitor.your-domain.com \
-API_KEY=<paste-the-key-from-dashboard> \
-INTERVAL_MS=60000 \
-node agent.js
-```
-
-The install script sets up a systemd service that starts on boot and restarts on crash.
+The command works with and without root. See [Installing agents on servers](README.md#installing-agents-on-servers) for what each way can see, and `--help` for all options.
 
 ### Master key (optional, for your own servers)
 

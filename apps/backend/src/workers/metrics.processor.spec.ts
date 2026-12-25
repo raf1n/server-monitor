@@ -42,4 +42,27 @@ describe('MetricsProcessor', () => {
     expect(live.history).toEqual(report.history);
     expect(live).not.toHaveProperty('raw');
   });
+
+  it.each([
+    ['Exited (1) 2 seconds ago', 1],
+    ['Exited (137) 2 seconds ago', 1],
+    ['Exited (0) 2 seconds ago', 0],
+    ['Exited (143) 2 seconds ago', 0],
+  ])('for a container that went from running to "%s" raises %i alerts', async (status, count) => {
+    const raise = jest.fn();
+    const redis = { publish: jest.fn(), get: async () => 'running', set: jest.fn() };
+    const processor = new MetricsProcessor(
+      redis as never,
+      { register: async () => ({ name: 's1', recoveredAfterMs: null }) } as never,
+      undefined,
+      { evaluateMetrics: jest.fn(), raise } as never,
+    );
+    const containers = [{ id: 'c1', name: 'web', image: 'nginx', state: 'exited', status }];
+
+    await processor.process({
+      data: buildMetricsIngestJob({ serverId: 's1' }, { containers }),
+    } as never);
+
+    expect(raise).toHaveBeenCalledTimes(count);
+  });
 });

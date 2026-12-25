@@ -43,8 +43,9 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
-      - name: Boot the backend and send it a report
-        run: bash scripts/smoke-test.sh
+      - run: pnpm --filter @server-monitor/agent bundle
+      - name: Boot the backend, send it a report, and install real agents
+        run: bash scripts/smoke-test.sh bash scripts/agent-install-test.sh
         env:
           NODE_ENV: production
           DB_PASSWORD: postgres

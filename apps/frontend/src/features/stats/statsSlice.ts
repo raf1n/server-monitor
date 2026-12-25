@@ -1,6 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { ServerStats, MetricPoint, TimeRange } from "@/lib/types";
+import { selectServer } from "@/features/servers/serversSlice";
 import { appendPoint } from "./chart-points";
 import { statsApi } from "./statsApi";
 
@@ -36,6 +37,12 @@ const statsSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
+    // Never show one server's numbers under another server's name.
+    builder.addCase(selectServer, (state, action) => {
+      if (state.stats?.serverId === action.payload) return;
+      state.stats = null;
+      state.chartHistory = [];
+    });
     builder.addMatcher(statsApi.endpoints.getStatsHistory.matchFulfilled, (state, action) => {
       if (Array.isArray(action.payload)) {
         state.chartHistory = action.payload;

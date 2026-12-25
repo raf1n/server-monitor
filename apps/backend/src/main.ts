@@ -1,6 +1,7 @@
 import { NestFactory, Reflector } from '@nestjs/core';
 import { ValidationPipe, Logger, RequestMethod, ClassSerializerInterceptor } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
@@ -25,7 +26,7 @@ process.on('unhandledRejection', (reason) => {
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
 
   // Fail hard in production if JWT_SECRET is the dev default
@@ -43,6 +44,8 @@ async function bootstrap() {
     }
   }
 
+  // Reports from servers with many containers and PM2 apps are larger than the 100 KB default.
+  app.useBodyParser('json', { limit: '1mb' });
   app.use(helmet());
   app.use(cookieParser());
   app.getHttpAdapter().getInstance().set('trust proxy', 1);

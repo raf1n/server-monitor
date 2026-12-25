@@ -15,6 +15,7 @@ import { useAppSelector } from "@/store";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { SourceNotice } from "@/components/dashboard/source-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -195,6 +196,8 @@ export function ProcessesPage() {
           {systemCount} system + {pm2Count} PM2 processes on the selected server
         </p>
       </div>
+
+      <SourceNotice source="pm2" status={stats?.pm2Status} />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <Card className="flex items-center gap-3 border-border p-4">

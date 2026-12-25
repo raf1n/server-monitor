@@ -8,11 +8,17 @@ import { selectServer, setTimeRange } from "@/features/servers/serversSlice";
 import { selectIsAuthenticated, selectAuthLoading } from "@/features/auth/authSelectors";
 import { useGetMeQuery } from "@/features/auth/authApi";
 import { selectAlerts } from "@/features/alerts/alertsSelectors";
+import { useListAlertsQuery } from "@/features/alerts/alertsApi";
+import { useGetServersQuery } from "@/features/servers/serversApi";
+import { useGetLatestStatsQuery } from "@/features/stats/statsApi";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { connectSocket } from "@/features/socket/socketActions";
 import { TIME_RANGES, type TimeRange } from "@/lib/types";
 
 const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
+
+/** How often server status and alerts are read again. The backend checks for silence as often. */
+const REFRESH_MS = 15_000;
 
 export default function DashboardLayout() {
   const dispatch = useAppDispatch();
@@ -27,6 +33,16 @@ export default function DashboardLayout() {
   const initRef = useRef(false);
 
   useGetMeQuery();
+
+  // The live connection only covers the selected server. These cover all of them.
+  const skip = API_HOST === undefined || !isAuthenticated;
+  useGetServersQuery(undefined, { skip, pollingInterval: REFRESH_MS });
+  useListAlertsQuery({}, { skip, pollingInterval: REFRESH_MS });
+  // Shows the last report at once, also for a server that is offline and sends nothing.
+  useGetLatestStatsQuery(
+    { serverId: selectedId },
+    { skip: skip || !selectedId, refetchOnMountOrArgChange: true },
+  );
 
   const [searchParams, setSearchParams] = useSearchParams();
 

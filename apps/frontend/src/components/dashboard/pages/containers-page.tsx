@@ -13,6 +13,7 @@ import { useAppSelector } from "@/store";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { SourceNotice } from "@/components/dashboard/source-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -258,6 +259,8 @@ export function ContainersPage() {
         </p>
       </div>
 
+      <SourceNotice source="docker" status={stats?.dockerStatus} />
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="flex items-center gap-3 border-border p-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10">
@@ -348,7 +351,9 @@ export function ContainersPage() {
             <p className="text-xs text-muted-foreground/70">
               {search
                 ? "No containers match your filter"
-                : "Docker is not running or no containers detected"}
+                : stats?.dockerStatus === "ok"
+                  ? "Docker is running, but it has no containers"
+                  : "Docker is not running or not readable on this server"}
             </p>
           </div>
         ) : (

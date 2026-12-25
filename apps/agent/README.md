@@ -1,48 +1,32 @@
 # Server Monitor Agent
 
-Lightweight system monitoring agent for Linux/macOS. Collects CPU, memory, disk, network, processes, and Docker container metrics and sends them to a central Server Monitor backend every N seconds.
+Collects CPU, memory, disk, network, processes, PM2 apps and Docker containers, and sends them to the Server Monitor backend.
 
-## Quick Install
+## Install
 
-```bash
-curl -fsSL https://your-server.com/install.sh | bash -s -- \
-  --server-id srv-my-vps-01 \
-  --api-url https://your-server.com \
-  --api-key your-agent-api-key
-```
-
-Or download and run manually:
+Create a key on the dashboard's **API Keys** page and paste the command it shows you. Run it as the user who runs your PM2 apps. No root needed.
 
 ```bash
-curl -O https://your-server.com/agent.js
-chmod +x agent.js
-SERVER_ID=srv-my-vps-01 API_URL=https://your-server.com API_KEY=your-key node agent.js
+curl -fsSL https://your-server.com/install.sh | bash -s -- --api-key <key>
 ```
 
-## Configuration
+Run it again to update, or with `--uninstall` to remove it. `--help` lists all options.
 
-| Variable | Default | Description |
+## See what the agent can read
+
+```bash
+node ~/.server-monitor-agent/agent.js --check
+```
+
+## Settings
+
+In `agent.env`, next to `agent.js`. Environment variables and command line options win over the file.
+
+| Setting | Default | Description |
 |---|---|---|
-| `SERVER_ID` | auto (from hostname) | Unique identifier for this server |
-| `API_URL` | — | Backend URL (e.g. https://monitor.example.com) |
-| `API_KEY` | — | Must match backend `AGENT_API_KEY` |
-| `INTERVAL_MS` | 5000 | Collection interval in milliseconds |
+| `SERVER_ID` | `srv-<hostname>` | Name of this server in the dashboard |
+| `API_URL` | set by the installer | Dashboard address |
+| `API_KEY` | | Key from the dashboard, or the backend's `AGENT_API_KEY` |
+| `INTERVAL_MS` | `10000` | Time between reports |
 
-All config can be set via environment variables or CLI flags:
-`--server-id`, `--api-url`, `--api-key`, `--interval`
-
-## Requirements
-
-- Node.js 18+
-- Linux (systemd) or macOS
-- `ps` command (standard on all systems)
-- Docker socket (`/var/run/docker.sock`) — optional, for container monitoring
-- PM2 (optional — for PM2 process monitoring)
-
-## Service Management (Linux)
-
-```bash
-sudo systemctl status server-monitor-agent
-sudo journalctl -u server-monitor-agent -f
-sudo systemctl restart server-monitor-agent
-```
+Needs Linux or macOS. The installer downloads Node.js if version 18 or newer is missing (Linux only).

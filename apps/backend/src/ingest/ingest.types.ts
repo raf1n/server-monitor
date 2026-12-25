@@ -6,6 +6,7 @@ import type {
   PortInfo,
   ProcessInfo,
   ServerStats,
+  SourceStatus,
 } from '@server-monitor/shared';
 
 export interface MetricsIngestJob extends Partial<Omit<ServerStats, 'serverId'>> {
@@ -44,6 +45,12 @@ function asLoadAvg(value: unknown): [number, number, number] {
   return [asNumber(value[0]), asNumber(value[1]), asNumber(value[2])] as [number, number, number];
 }
 
+const SOURCE_STATUSES: unknown[] = ['ok', 'not_running', 'no_permission', 'error'];
+
+function asSourceStatus(value: unknown): SourceStatus | undefined {
+  return SOURCE_STATUSES.includes(value) ? (value as SourceStatus) : undefined;
+}
+
 export function buildMetricsIngestJob(
   dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'serverId'>>,
   rawBody: Record<string, unknown>,
@@ -73,7 +80,7 @@ export function buildMetricsIngestJob(
     ports: asArray<PortInfo>(rawBody.ports),
     history: asArray<MetricPoint>(rawBody.history),
     alerts: asArray<AlertEvent>(rawBody.alerts),
-    dockerAvailable:
-      typeof rawBody.dockerAvailable === 'boolean' ? rawBody.dockerAvailable : undefined,
+    dockerStatus: asSourceStatus(rawBody.dockerStatus),
+    pm2Status: asSourceStatus(rawBody.pm2Status),
   };
 }

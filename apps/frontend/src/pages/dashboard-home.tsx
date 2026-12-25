@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { Activity, Cpu, HardDrive, MemoryStick } from "lucide-react";
 import { useAppSelector } from "@/store";
 import { useGetServersQuery } from "@/features/servers/serversApi";
-import { useGetStatsHistoryQuery, useGetLatestStatsQuery } from "@/features/stats/statsApi";
-import { useListAlertsQuery, useGetThresholdsQuery } from "@/features/alerts/alertsApi";
+import { useGetStatsHistoryQuery } from "@/features/stats/statsApi";
+import { useGetThresholdsQuery } from "@/features/alerts/alertsApi";
 import {
   selectSelectedId,
   selectTimeRange,
@@ -45,9 +45,6 @@ export function DashboardHome() {
     // The chart shows the last response, so a cached range must be fetched again.
     { skip: !isLive || !serverId, refetchOnMountOrArgChange: true },
   );
-  useGetLatestStatsQuery({ serverId: serverId! }, { skip: !isLive || !serverId });
-
-  useListAlertsQuery({ limit: "10" }, { skip: !isLive });
 
   const { data: thresholds } = useGetThresholdsQuery(undefined, {
     skip: !isLive,

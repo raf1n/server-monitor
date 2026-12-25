@@ -10,6 +10,7 @@ export type {
   MetricPoint,
   PortInfo,
   ServerStats,
+  SourceStatus,
 } from "@server-monitor/shared";
 
 export interface Thresholds {
