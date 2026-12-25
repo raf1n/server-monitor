@@ -6,7 +6,7 @@ set -euo pipefail
 
 # Caddy signs certificates for .localhost names itself, so no real domain is needed.
 DOMAIN=monitor.localhost
-fail() { echo "FAILED: $1"; sudo docker compose logs --tail 40 || true; exit 1; }
+fail() { echo "FAILED: $1"; sudo docker compose logs --tail 15 || true; exit 1; }
 step() { echo; echo "== $1"; }
 deploy() { sudo bash deploy.sh "$@" 2>&1 | tee /tmp/deploy.out; }
 said() { grep -q -- "$1" /tmp/deploy.out || fail "expected deploy.sh to say: $1"; }
@@ -14,11 +14,11 @@ env_value() { sudo sed -n "s/^$1='\(.*\)'/\1/p" .env; }
 
 check_site() { # base URL
   local get=(curl -fsSk --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1")
-  "${get[@]}" "$1/" | grep -q '<div id="root">' || fail "dashboard page"
-  "${get[@]}" "$1/servers" | grep -q '<div id="root">' || fail "page address inside the dashboard"
-  "${get[@]}" "$1/health" | grep -q '"status":"ok"' || fail "health"
-  "${get[@]}" "$1/install.sh" | grep -q "https://$DOMAIN" || fail "agent installer"
-  "${get[@]}" "$1/agent.js" | head -n 1 | grep -q node || fail "agent download"
+  grep -q '<div id="root">' <<<"$("${get[@]}" "$1/")" || fail "dashboard page"
+  grep -q '<div id="root">' <<<"$("${get[@]}" "$1/servers")" || fail "page address inside the dashboard"
+  grep -q '"status":"ok"' <<<"$("${get[@]}" "$1/health")" || fail "health"
+  grep -q "https://$DOMAIN" <<<"$("${get[@]}" "$1/install.sh")" || fail "agent installer"
+  grep -q '^#!.*node' <<<"$("${get[@]}" "$1/agent.js")" || fail "agent download"
   "${get[@]}" -X POST "$1/api/auth/login" -H 'Content-Type: application/json' \
     -d "{\"username\":\"admin\",\"password\":\"$(env_value ADMIN_PASSWORD)\"}" >/dev/null || fail "login"
   # 101 means the live connection was accepted.
