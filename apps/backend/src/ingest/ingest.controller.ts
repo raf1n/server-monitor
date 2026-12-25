@@ -44,7 +44,7 @@ export class IngestController {
       throw new UnauthorizedException('Missing x-api-key header');
     }
 
-    // Validate known fields while preserving unknown fields for raw storage
+    // Validate scalar fields here. Lists are taken from the raw body when the job is built.
     const dto = plainToInstance(IngestDataDto, rawBody);
     try {
       await validateOrReject(dto);
@@ -82,7 +82,7 @@ export class IngestController {
   }
 
   private async addMetricsJob(
-    dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'raw' | 'serverId'>>,
+    dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'serverId'>>,
     rawBody: Record<string, unknown>,
   ): Promise<void> {
     const job = buildMetricsIngestJob(dto, rawBody);

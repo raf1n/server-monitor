@@ -141,7 +141,6 @@ async function loadPm2List(
 
 function toProcessInfo(p: Pm2Proc): ProcessInfo | null {
   if (!p.name && p.pm_id === undefined) return null;
-  const now = Date.now();
   return {
     id: `${p.name || "unknown"}-${p.pm_id || 0}`,
     name: p.name || "unknown",

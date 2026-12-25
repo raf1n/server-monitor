@@ -10,7 +10,6 @@ import type {
 
 export interface MetricsIngestJob extends Partial<Omit<ServerStats, 'serverId'>> {
   serverId: string;
-  raw: Record<string, unknown>;
   mounts?: DiskMount[];
   processes?: ProcessInfo[];
   containers?: ContainerStats[];
@@ -46,7 +45,7 @@ function asLoadAvg(value: unknown): [number, number, number] {
 }
 
 export function buildMetricsIngestJob(
-  dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'raw' | 'serverId'>>,
+  dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'serverId'>>,
   rawBody: Record<string, unknown>,
 ): MetricsIngestJob {
   return {
@@ -76,6 +75,5 @@ export function buildMetricsIngestJob(
     alerts: asArray<AlertEvent>(rawBody.alerts),
     dockerAvailable:
       typeof rawBody.dockerAvailable === 'boolean' ? rawBody.dockerAvailable : undefined,
-    raw: rawBody,
   };
 }
