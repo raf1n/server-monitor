@@ -62,14 +62,16 @@ Open **http://localhost:5173** — runs in demo mode automatically if no backend
 
 ## Deployment
 
-### Server setup (one-time)
+### Dashboard server
+
+You need a Linux server and a domain that points to it. Then:
 
 ```bash
-# On your VPS — installs Docker, Node.js, builds frontend, starts backend
-DOMAIN=monitor.example.com ADMIN_PASSWORD=my-secret ./deploy.sh
+curl -fsSL https://raw.githubusercontent.com/raf1n/server-monitor/main/deploy.sh |
+  sudo bash -s -- --domain monitor.example.com
 ```
 
-Then configure nginx (see [nginx.md](nginx.md)) and log in at `https://your-domain`.
+It installs Docker if needed, creates all passwords, sets up HTTPS, and prints your login. Run the same command again to update. If the server already runs nginx, it leaves that alone and tells you which local address to point nginx at. See [DEPLOY.md](DEPLOY.md) for an example.
 
 ### Installing agents on servers
 
@@ -100,7 +102,7 @@ sudo journalctl -u server-monitor-agent -f       # logs, installed with sudo
 
 | Service    | Port                                  |
 | ---------- | ------------------------------------- |
-| Frontend   | `5173` (dev) / `443` (prod via nginx) |
+| Frontend   | `5173` (dev) / `443` (prod) |
 | Backend    | `3300`                                |
 | PostgreSQL | `5434` (dev) / internal only (prod)   |
 | Redis      | `6379` (dev) / internal only (prod)   |
@@ -170,12 +172,12 @@ server-monitor/
 | `pnpm docker:down`         | Stop dev containers (`-- -v` to wipe volumes)               |
 | `pnpm docker:rebuild`      | Rebuild and restart dev containers                          |
 | `pnpm docker:logs`         | Tail dev container logs                                     |
-| `pnpm docker:prod:up`      | Start prod containers (backend + DBs)                       |
+| `pnpm docker:prod:up`      | Start prod containers                                       |
 | `pnpm docker:prod:stop`    | Stop prod containers without removing them                  |
 | `pnpm docker:prod:down`    | Stop and remove prod containers (`-- -v` to wipe volumes)   |
-| `pnpm docker:prod:rebuild` | Build frontend, rebuild and restart prod backend            |
+| `pnpm docker:prod:rebuild` | Rebuild and restart prod containers                         |
 | `pnpm docker:prod:logs`    | Tail prod container logs                                    |
-| `pnpm deploy`              | Full deploy (deploy.sh)                                     |
+| `pnpm deploy`              | Install or update a server (deploy.sh)                      |
 
 ## Configuration
 

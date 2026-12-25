@@ -19,3 +19,6 @@ build-info.json
 .commandcode
 
 srs.md
+
+# Written by deploy.sh
+deploy.log

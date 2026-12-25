@@ -65,6 +65,8 @@ services:
         VITE_API_URL: http://localhost:3300
         VITE_SOCKET_URL: http://localhost:3300
         VITE_ENV: development
+    environment:
+      SITE_ADDRESS: ":5173"
     depends_on:
       - backend
     ports:
