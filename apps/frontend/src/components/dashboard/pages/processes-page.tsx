@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -27,8 +27,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api } from "@/lib/api";
+import { useGetProcessesQuery } from "@/features/stats/statsApi";
 import type { ProcessInfo } from "@/lib/types";
+
+const NO_PROCESSES: ProcessInfo[] = [];
 
 type SortKey = "name" | "status" | "cpu" | "memory" | "uptime" | "restarts";
 type SortDir = "asc" | "desc";
@@ -91,27 +93,10 @@ export function ProcessesPage() {
   const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [viewFilter, setViewFilter] = useState<"cpu" | "memory" | "pm2">("cpu");
-  const [apiProcesses, setApiProcesses] = useState<ProcessInfo[]>([]);
-  const [apiLoading, setApiLoading] = useState(false);
-
-  useEffect(() => {
-    if (import.meta.env.VITE_API_URL === undefined || !serverId) {
-      setApiProcesses([]);
-      return;
-    }
-
-    setApiLoading(true);
-    const controller = new AbortController();
-    api.processes
-      .list(serverId, controller.signal)
-      .then((data) => setApiProcesses(Array.isArray(data) ? data : []))
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        console.warn("Failed to fetch processes:", err);
-      })
-      .finally(() => setApiLoading(false));
-    return () => controller.abort();
-  }, [serverId]);
+  const { currentData: apiProcesses = NO_PROCESSES, isFetching: apiLoading } = useGetProcessesQuery(
+    { serverId: serverId! },
+    { skip: import.meta.env.VITE_API_URL === undefined || !serverId },
+  );
 
   const processes = stats?.processes ?? apiProcesses;
 

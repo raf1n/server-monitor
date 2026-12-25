@@ -5,54 +5,47 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { api } from "@/lib/api";
+import { useGetProfileQuery, useUpdateProfileMutation } from "@/features/users/usersApi";
+
+function errorText(err: unknown): string {
+  const message = (err as { data?: { message?: string | string[] } }).data?.message;
+  if (Array.isArray(message)) return message.join(", ");
+  return message ?? "Could not update the profile";
+}
 
 export function ProfilePage() {
-  const [profile, setProfile] = useState<{ id: string; username: string; email?: string } | null>(
-    null,
-  );
+  const { data: profile, isLoading } = useGetProfileQuery();
+  const [updateProfile, { isLoading: saving }] = useUpdateProfileMutation();
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   useEffect(() => {
-    api.users
-      .me()
-      .then((data) => {
-        setProfile(data);
-        setUsername(data.username);
-        setEmail(data.email || "");
-      })
-      .catch((err) => console.warn("Failed to fetch profile:", err))
-      .finally(() => setLoading(false));
-  }, []);
+    if (!profile) return;
+    setUsername(profile.username);
+    setEmail(profile.email || "");
+  }, [profile]);
 
   const handleSave = async () => {
-    setSaving(true);
     setMessage(null);
     try {
-      const updated = await api.users.update({
+      await updateProfile({
         username: username !== profile?.username ? username : undefined,
         email: email !== (profile?.email || "") ? email : undefined,
         currentPassword: currentPassword || undefined,
         newPassword: newPassword || undefined,
-      });
-      setProfile(updated);
+      }).unwrap();
       setCurrentPassword("");
       setNewPassword("");
       setMessage({ type: "success", text: "Profile updated" });
     } catch (err) {
-      setMessage({ type: "error", text: (err as Error).message });
-    } finally {
-      setSaving(false);
+      setMessage({ type: "error", text: errorText(err) });
     }
   };
 
-  if (loading) {
+  if (isLoading) {
     return <div className="text-sm text-muted-foreground p-4">Loading...</div>;
   }
 

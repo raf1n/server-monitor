@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import {
   Key,
   Plus,
@@ -10,7 +10,12 @@ import {
   Clock,
   Server,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import {
+  useCreateApiKeyMutation,
+  useDeleteApiKeyMutation,
+  useListApiKeysQuery,
+  useRevokeApiKeyMutation,
+} from "@/features/api-keys/apiKeysApi";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -25,16 +30,6 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
-interface ApiKey {
-  id: string;
-  keyPrefix: string;
-  serverId?: string;
-  label?: string;
-  revoked: boolean;
-  lastUsedAt?: string;
-  createdAt: string;
-}
-
 function formatDate(ts: string): string {
   return new Date(ts).toLocaleDateString(undefined, {
     month: "short",
@@ -46,45 +41,27 @@ function formatDate(ts: string): string {
 }
 
 export function ApiKeysPage() {
-  const [keys, setKeys] = useState<ApiKey[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: keys = [], isLoading } = useListApiKeysQuery();
+  const [createKey, { isLoading: creating }] = useCreateApiKeyMutation();
+  const [revokeKey] = useRevokeApiKeyMutation();
+  const [deleteKey] = useDeleteApiKeyMutation();
   const [createOpen, setCreateOpen] = useState(false);
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [newKeyServerId, setNewKeyServerId] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [creating, setCreating] = useState(false);
-
-  const fetchKeys = useCallback(async () => {
-    try {
-      const data = await api.apiKeys.list();
-      setKeys(data);
-    } catch (err) {
-      console.warn("Failed to fetch API keys:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchKeys();
-  }, [fetchKeys]);
 
   const handleCreate = async () => {
-    setCreating(true);
     try {
-      const result = await api.apiKeys.create({
+      const result = await createKey({
         label: newKeyLabel || undefined,
         serverId: newKeyServerId || undefined,
-      });
+      }).unwrap();
       setGeneratedKey(result.key);
       setNewKeyLabel("");
       setNewKeyServerId("");
-      fetchKeys();
     } catch (err) {
       console.error("Failed to create key:", err);
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -97,8 +74,7 @@ export function ApiKeysPage() {
 
   const handleRevoke = async (id: string) => {
     try {
-      await api.apiKeys.revoke(id);
-      fetchKeys();
+      await revokeKey(id).unwrap();
     } catch (err) {
       console.error("Failed to revoke key:", err);
     }
@@ -106,8 +82,7 @@ export function ApiKeysPage() {
 
   const handleDelete = async (id: string) => {
     try {
-      await api.apiKeys.delete(id);
-      fetchKeys();
+      await deleteKey(id).unwrap();
     } catch (err) {
       console.error("Failed to delete key:", err);
     }
@@ -116,7 +91,7 @@ export function ApiKeysPage() {
   const activeKeys = keys.filter((k) => !k.revoked);
   const revokedKeys = keys.filter((k) => k.revoked);
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center py-24">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />

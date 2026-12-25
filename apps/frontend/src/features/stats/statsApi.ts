@@ -1,5 +1,5 @@
 import { apiSlice } from "@/store/base-api";
-import type { MetricPoint, PortInfo, ServerStats } from "@/lib/types";
+import type { ContainerStats, MetricPoint, PortInfo, ProcessInfo, ServerStats } from "@/lib/types";
 
 export const statsApi = apiSlice.injectEndpoints({
   endpoints: (build) => ({
@@ -15,9 +15,22 @@ export const statsApi = apiSlice.injectEndpoints({
       query: ({ serverId }) => `/servers/${serverId}/ports`,
       providesTags: (_result, _error, { serverId }) => [{ type: "Stats", id: serverId }],
     }),
+    getProcesses: build.query<ProcessInfo[], { serverId: string }>({
+      query: ({ serverId }) => `/servers/${serverId}/processes`,
+      keepUnusedDataFor: 0,
+    }),
+    getContainers: build.query<ContainerStats[], { serverId: string }>({
+      query: ({ serverId }) => `/servers/${serverId}/containers`,
+      keepUnusedDataFor: 0,
+    }),
   }),
   overrideExisting: false,
 });
 
-export const { useGetStatsHistoryQuery, useGetLatestStatsQuery, useGetPortsQuery, useLazyGetStatsHistoryQuery } =
-  statsApi;
+export const {
+  useGetStatsHistoryQuery,
+  useGetLatestStatsQuery,
+  useGetPortsQuery,
+  useGetProcessesQuery,
+  useGetContainersQuery,
+} = statsApi;

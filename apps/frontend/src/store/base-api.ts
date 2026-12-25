@@ -35,6 +35,6 @@ const baseQueryWithAuth: BaseQueryFn<
 export const apiSlice = createApi({
   reducerPath: "api",
   baseQuery: baseQueryWithAuth,
-  tagTypes: ["Auth", "Servers", "Alerts", "Settings", "Stats"],
+  tagTypes: ["Auth", "Servers", "Alerts", "Settings", "Stats", "ApiKeys", "Profile"],
   endpoints: () => ({}),
 });
