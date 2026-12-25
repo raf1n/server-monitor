@@ -57,6 +57,11 @@ said "Another web server uses ports 80 and 443"
 grep -q '<div id="root">' /var/www/server-monitor-frontend/index.html || fail "old dashboard files not updated"
 sudo cp nginx-site.conf /etc/nginx/conf.d/server-monitor.conf
 sudo nginx -t && sudo systemctl reload nginx
+# nginx finishes reloading in the background.
+for _ in $(seq 10); do
+  curl -s "http://$DOMAIN/health" | grep '"status":"ok"' && break
+  sleep 1
+done || { curl -si "http://$DOMAIN/" | head -n 20; fail "nginx does not pass requests on"; }
 check_site "http://$DOMAIN"
 
 echo; echo "Deploy test passed"
