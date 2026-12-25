@@ -14,9 +14,6 @@ ARG VITE_ENV=production
 ENV VITE_ENV=$VITE_ENV
 RUN pnpm --filter @server-monitor/frontend build
 
-FROM node:22-alpine
-WORKDIR /app
-COPY --from=builder /app/apps/frontend/dist ./dist
-RUN npm install -g serve
-EXPOSE 5173
-CMD ["serve", "dist", "-p", "5173", "--no-clipboard", "--single"]
+FROM caddy:2-alpine
+COPY apps/frontend/Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/apps/frontend/dist /srv

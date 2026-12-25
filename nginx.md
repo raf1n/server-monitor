@@ -1,5 +1,7 @@
 # Nginx Configuration
 
+> Only for installs made before the web container existed, where nginx serves the dashboard files. New installs do not need this: see [DEPLOY.md](DEPLOY.md).
+
 Sample configs for nginx running on the host. The backend runs in Docker on `localhost:3300`, frontend static files are at `/var/www/server-monitor-frontend/`.
 
 ---

@@ -4,7 +4,8 @@ services:
       context: .
       dockerfile: apps/backend/Dockerfile
     ports:
-      - "${BACKEND_PORT:-3300}:3300"
+      # Only for a web server on this machine. Docker's open ports bypass firewalls such as ufw.
+      - "127.0.0.1:${BACKEND_PORT:-3300}:3300"
     environment:
       NODE_ENV: production
       PORT: 3300
@@ -49,11 +50,33 @@ services:
           "--no-verbose",
           "--tries=1",
           "--spider",
-          "http://localhost:3300/health",
+          "http://127.0.0.1:3300/health",
         ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+    networks:
+      - internal
+
+  # Dashboard with automatic HTTPS. deploy.sh turns it on with COMPOSE_PROFILES=web in .env.
+  web:
+    profiles: [web]
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    ports:
+      - "${WEB_HTTP:-80}:80"
+      - "${WEB_HTTPS:-443}:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    volumes:
+      - caddydata:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
       - internal
 
@@ -95,6 +118,7 @@ services:
 volumes:
   pgdata:
   redisdata:
+  caddydata:
 
 networks:
   internal:

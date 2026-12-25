@@ -52,3 +52,11 @@ jobs:
           JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
           AGENT_API_KEY: ci-only-key
           ADMIN_PASSWORD: Ci-only-passw0rd
+
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install the dashboard with deploy.sh
+        run: bash scripts/deploy-test.sh
