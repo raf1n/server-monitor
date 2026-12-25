@@ -45,7 +45,7 @@ pnpm docker:prod:rebuild
 ## Critical facts
 
 - **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent has none.
-- **No CI** (no `.github/` directory).
+- **CI**: `.github/workflows/ci.yml` builds, typechecks, lints and tests every pull request, then boots the backend against TimescaleDB and Redis.
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
 - **Redis must be running** even in dev — rate limiting (`@nestjs/throttler`) uses Redis storage.
@@ -57,4 +57,4 @@ pnpm docker:prod:rebuild
 - **Required env vars** (app fails without): `JWT_SECRET`, `AGENT_API_KEY`, `ADMIN_PASSWORD`, `REDIS_PASSWORD`, `DB_PASSWORD`.
 - **`deploy.sh` requires `sudo`** on VPS. Must have `INSTALL_DIR` != `FRONTEND_DIR`.
 - **Container monitoring**: agent collects Docker containers (`si.dockerContainers()`) + per-container stats (`si.dockerContainerStats()`). Requires Docker socket access. Stats are 0 if Docker is unavailable. Container crash alerts fire on `running`→`exited` transition in the worker.
-- **`buildMetricsIngestJob()`** in `apps/backend/src/ingest/ingest.types.ts` is the bridge from raw POST body to typed job. Any new top-level field in `ServerStats` must be extracted there, added to `MetricsIngestJob`, added to `NormalizedMetrics` in the worker, and added to the DB entity column to survive the pipeline.
+- **`buildMetricsIngestJob()`** in `apps/backend/src/ingest/ingest.types.ts` is the bridge from raw POST body to typed job. Any new top-level field in `ServerStats` must be extracted there, added to `MetricsIngestJob`, added to `NormalizedMetrics` in the worker, and added to the DB entity column to survive the pipeline. Fields without a column are only sent live.
