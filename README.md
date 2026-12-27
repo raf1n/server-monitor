@@ -301,6 +301,8 @@ Thresholds are served to the dashboard via `GET /alerts/thresholds` for real-tim
 | Method  | Path                          | Description                                        |
 | ------- | ----------------------------- | -------------------------------------------------- |
 | `GET`   | `/servers`                    | List all registered servers                        |
+| `PATCH` | `/servers/:id`                | Set `label` or `disabled` (admin)                  |
+| `DELETE`| `/servers/:id`                | Delete a server with its data, revoke its keys (admin) |
 | `GET`   | `/servers/:id/metrics`        | Historical metric points (interval-aware sampling) |
 | `GET`   | `/servers/:id/metrics/latest` | Latest raw snapshot (full ServerStats)             |
 | `GET`   | `/servers/:id/processes`      | Latest process snapshot                            |

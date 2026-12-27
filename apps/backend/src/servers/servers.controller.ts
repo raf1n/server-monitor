@@ -1,9 +1,23 @@
-import { Controller, Get, Param, Query, Logger, Optional } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Logger,
+  Optional,
+  Param,
+  Patch,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ServersService } from './servers.service';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
-import { ListMetricsQuery, METRIC_RANGES } from '../dtos/servers.dto';
+import { Roles } from '../auth/roles.decorator';
+import { RolesGuard } from '../auth/roles.guard';
+import { ListMetricsQuery, METRIC_RANGES, UpdateServerDto } from '../dtos/servers.dto';
 
 @Controller('servers')
 export class ServersController {
@@ -19,6 +33,22 @@ export class ServersController {
   @Get()
   async findAll() {
     return this.servers.getAll();
+  }
+
+  @Patch(':serverId')
+  @Roles('admin')
+  @UseGuards(RolesGuard)
+  async update(@Param('serverId') serverId: string, @Body() body: UpdateServerDto) {
+    await this.servers.update(serverId, body);
+    return { success: true };
+  }
+
+  @Delete(':serverId')
+  @Roles('admin')
+  @UseGuards(RolesGuard)
+  @HttpCode(204)
+  async remove(@Param('serverId') serverId: string) {
+    await this.servers.remove(serverId);
   }
 
   @Get(':serverId/ports')

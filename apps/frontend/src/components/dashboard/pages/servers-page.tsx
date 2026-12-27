@@ -1,30 +1,48 @@
-import { Globe, MapPin, Monitor, Wifi } from "lucide-react";
+import { Globe, Monitor, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppSelector, useAppDispatch } from "@/store";
 import { useGetServersQuery } from "@/features/servers/serversApi";
 import { selectSelectedId, selectServers } from "@/features/servers/serversSelectors";
+import { shownStatus } from "@/features/servers/shown-status";
 import { selectServer } from "@/features/servers/serversSlice";
 import { selectSettings } from "@/features/settings/settingsSelectors";
+import { selectUser } from "@/features/auth/authSelectors";
+import { ServerActions } from "@/components/dashboard/server-actions";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import type { ServerInfo, ServerStatus } from "@/lib/types";
 
 const STATUS_STYLES: Record<
-  ServerStatus,
-  { label: string; dot: string; bg: string; border: string }
+  ServerStatus | "disabled",
+  { label: string; dot: string; text: string; bg: string; border: string }
 > = {
-  online: { label: "Online", dot: "bg-success", bg: "bg-success/10", border: "border-success/30" },
+  online: {
+    label: "Online",
+    dot: "bg-success",
+    text: "text-success",
+    bg: "bg-success/10",
+    border: "border-success/30",
+  },
   offline: {
     label: "Offline",
     dot: "bg-destructive",
+    text: "text-destructive",
     bg: "bg-destructive/10",
     border: "border-destructive/30",
   },
   degraded: {
     label: "Degraded",
     dot: "bg-warning",
+    text: "text-warning",
     bg: "bg-warning/10",
     border: "border-warning/30",
+  },
+  disabled: {
+    label: "Disabled",
+    dot: "bg-muted-foreground",
+    text: "text-muted-foreground",
+    bg: "bg-muted",
+    border: "border-border",
   },
 };
 
@@ -39,7 +57,7 @@ function ServerCard({
   onSelect: () => void;
   showSensitiveData: boolean;
 }) {
-  const style = STATUS_STYLES[server.status];
+  const style = STATUS_STYLES[shownStatus(server)];
   return (
     <button onClick={onSelect} className="w-full text-left">
       <Card
@@ -53,16 +71,7 @@ function ServerCard({
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
             <div className={cn("flex h-10 w-10 items-center justify-center rounded-lg", style.bg)}>
-              <Monitor
-                className={cn(
-                  "h-5 w-5",
-                  server.status === "online"
-                    ? "text-success"
-                    : server.status === "offline"
-                      ? "text-destructive"
-                      : "text-warning",
-                )}
-              />
+              <Monitor className={cn("h-5 w-5", style.text)} />
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">{server.name}</p>
@@ -76,11 +85,7 @@ function ServerCard({
             {style.label}
           </Badge>
         </div>
-        <div className="mt-4 flex items-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5" />
-            {server.region}
-          </span>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 pr-10 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <Wifi className="h-3.5 w-3.5" />
             {showSensitiveData ? server.host : "***"}
@@ -99,6 +104,7 @@ export function ServersPage() {
   const dispatch = useAppDispatch();
   const serverId = useAppSelector(selectSelectedId);
   const settings = useAppSelector(selectSettings);
+  const isAdmin = useAppSelector(selectUser)?.role === "admin";
   const cachedServers = useAppSelector(selectServers);
 
   const { data: apiServers = [] } = useGetServersQuery(undefined, {
@@ -107,9 +113,9 @@ export function ServersPage() {
 
   const servers = cachedServers.length > 0 ? cachedServers : apiServers;
 
-  const onlineCount = servers.filter((s) => s.status === "online").length;
-  const degradedCount = servers.filter((s) => s.status === "degraded").length;
-  const offlineCount = servers.filter((s) => s.status === "offline").length;
+  const onlineCount = servers.filter((s) => shownStatus(s) === "online").length;
+  const degradedCount = servers.filter((s) => shownStatus(s) === "degraded").length;
+  const offlineCount = servers.filter((s) => shownStatus(s) === "offline").length;
 
   return (
     <div className="space-y-6">
@@ -151,13 +157,20 @@ export function ServersPage() {
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {servers.map((server) => (
-          <ServerCard
-            key={server.id}
-            server={server}
-            isSelected={server.id === serverId}
-            onSelect={() => dispatch(selectServer(server.id))}
-            showSensitiveData={settings.showSensitiveData}
-          />
+          <div key={server.id} className="relative">
+            <ServerCard
+              server={server}
+              isSelected={server.id === serverId}
+              onSelect={() => dispatch(selectServer(server.id))}
+              showSensitiveData={settings.showSensitiveData}
+            />
+            {/* Beside the card, because the card itself is a button. */}
+            {isAdmin && (
+              <div className="absolute bottom-3 right-3">
+                <ServerActions server={server} />
+              </div>
+            )}
+          </div>
         ))}
       </div>
     </div>

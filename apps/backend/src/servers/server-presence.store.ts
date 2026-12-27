@@ -4,8 +4,9 @@ import { offlineAfterMs } from './offline-threshold';
 export interface ServerPresence {
   id: string;
   name: string;
+  label?: string;
+  disabled?: boolean;
   host: string;
-  region: string;
   status: 'online' | 'degraded' | 'offline';
   agentIntervalMs?: number;
   agentVersion?: string;
@@ -14,18 +15,24 @@ export interface ServerPresence {
 /** Servers seen since startup. Used for listing while the database is unavailable. */
 @Injectable()
 export class ServerPresenceStore {
-  private readonly servers = new Map<string, Omit<ServerPresence, 'status'> & { lastSeen: number }>();
+  private readonly servers = new Map<
+    string,
+    Omit<ServerPresence, 'status'> & { lastSeen: number }
+  >();
 
   upsert(id: string, host?: string, name?: string, intervalMs?: number, agentVersion?: string) {
     this.servers.set(id, {
       id,
       name: name || id,
       host: host || 'unknown',
-      region: 'dynamic',
       lastSeen: Date.now(),
       agentIntervalMs: intervalMs,
       agentVersion,
     });
+  }
+
+  remove(id: string) {
+    this.servers.delete(id);
   }
 
   list(): ServerPresence[] {

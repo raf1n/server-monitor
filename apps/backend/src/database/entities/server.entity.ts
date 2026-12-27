@@ -8,6 +8,14 @@ export class ServerEntity {
   @Column()
   name!: string;
 
+  /** Chosen in the dashboard, and shown instead of the name that the agent sends. */
+  @Column({ type: 'varchar', nullable: true })
+  label?: string | null;
+
+  /** Reports of a disabled server are dropped, and it raises no alerts. */
+  @Column({ default: false })
+  disabled!: boolean;
+
   @Column()
   host!: string;
 

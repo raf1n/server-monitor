@@ -45,6 +45,23 @@ describe('MetricsProcessor', () => {
     expect(live).not.toHaveProperty('raw');
   });
 
+  it('drops the reports of a disabled server', async () => {
+    const redis = { publish: jest.fn() };
+    const createQueryBuilder = jest.fn();
+    const alerts = { evaluateMetrics: jest.fn() };
+    const processor = new MetricsProcessor(
+      redis as never,
+      { register: async () => ({ name: 's1', recoveredAfterMs: null, disabled: true }) } as never,
+      { createQueryBuilder } as never,
+      alerts as never,
+    );
+    await processor.process({ data: buildMetricsIngestJob({ serverId: 's1' }, report) } as never);
+
+    expect(createQueryBuilder).not.toHaveBeenCalled();
+    expect(alerts.evaluateMetrics).not.toHaveBeenCalled();
+    expect(redis.publish).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['Exited (1) 2 seconds ago', 1],
     ['Exited (137) 2 seconds ago', 1],
