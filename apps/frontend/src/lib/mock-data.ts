@@ -370,7 +370,7 @@ export function nextDemoTick(prev: ServerStats): ServerStats {
     networkOut: Math.round(netOut),
   };
 
-  const history = [...prev.history.slice(-59), point];
+  const history = [...(prev.history ?? []).slice(-59), point];
 
   const processes: ProcessInfo[] = prev.processes.map((p) => {
     if (p.status !== "online") return p;

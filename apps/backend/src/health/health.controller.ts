@@ -2,7 +2,7 @@ import { Controller, Get, Logger, ServiceUnavailableException } from '@nestjs/co
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Inject } from '@nestjs/common';
-import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.module';
 import { Public } from '../auth/public.decorator';
 import type Redis from 'ioredis';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
@@ -16,7 +16,7 @@ export class HealthController {
   constructor(
     @InjectRepository(MetricSnapshotEntity)
     private readonly metricRepo?: Repository<MetricSnapshotEntity>,
-    @Inject(REDIS_PUBLISHER) private readonly redis?: Redis,
+    @Inject(REDIS_CLIENT) private readonly redis?: Redis,
   ) {}
 
   @Get('version')

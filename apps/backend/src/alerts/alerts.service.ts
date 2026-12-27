@@ -1,11 +1,11 @@
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, FindOptionsWhere, LessThan } from 'typeorm';
+import { Repository, FindOptionsWhere } from 'typeorm';
 import { AlertEntity } from '../database/entities/alert.entity';
 import { SettingsService } from '../settings/settings.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { StatsGateway } from '../websocket/stats.gateway';
-import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.module';
 import { formatDuration } from '../common/format-duration';
 import { offlineAfterMs } from '../servers/offline-threshold';
 import { advance, IncidentEvent, IncidentState } from './metric-incident';
@@ -65,7 +65,7 @@ export class AlertsService {
   constructor(
     @InjectRepository(AlertEntity)
     private readonly alertRepo: Repository<AlertEntity>,
-    @Inject(REDIS_PUBLISHER) private readonly redis: Redis,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Optional() private readonly settingsService?: SettingsService,
     @Optional() private readonly notificationsService?: NotificationsService,
     @Optional() private readonly statsGateway?: StatsGateway,
@@ -91,24 +91,8 @@ export class AlertsService {
     });
   }
 
-  async count(params: {
-    serverId?: string;
-    acknowledged?: boolean;
-    severity?: string;
-  }): Promise<number> {
-    const where: FindOptionsWhere<AlertEntity> = {};
-    if (params.serverId) where.serverId = params.serverId;
-    if (params.acknowledged !== undefined) where.acknowledged = params.acknowledged;
-    if (params.severity) where.severity = params.severity;
-    return await this.alertRepo.count({ where });
-  }
-
   async findOne(id: string): Promise<AlertEntity | null> {
     return await this.alertRepo.findOneBy({ id });
-  }
-
-  async findBySourceId(sourceId: string): Promise<AlertEntity | null> {
-    return await this.alertRepo.findOneBy({ sourceId });
   }
 
   async create(data: Partial<AlertEntity>): Promise<AlertEntity> {
@@ -134,11 +118,6 @@ export class AlertsService {
   async delete(id: string): Promise<boolean> {
     const result = await this.alertRepo.delete(id);
     return (result.affected || 0) > 0;
-  }
-
-  async deleteOld(before: Date): Promise<number> {
-    const result = await this.alertRepo.delete({ timestamp: LessThan(before) });
-    return result.affected || 0;
   }
 
   async loadThresholds(serverId?: string): Promise<Thresholds> {

@@ -77,22 +77,17 @@ export class Collector {
     const kbPerSecond = (key: "rx_sec" | "tx_sec") =>
       Math.round(net.reduce((sum, n) => sum + (n[key] || 0), 0) / 1024);
 
-    const point = {
-      timestamp: Date.now(),
-      cpu: round(cpu),
-      memory: round((memoryUsed / memoryTotal) * 100),
-      disk: disks.disk,
-      networkIn: kbPerSecond("rx_sec"),
-      networkOut: kbPerSecond("tx_sec"),
-    };
-
     return {
       serverId,
       intervalMs: this.intervalMs,
       host: this.hostname,
       name: this.hostname,
       version: agentVersion,
-      ...point,
+      timestamp: Date.now(),
+      cpu: round(cpu),
+      memory: round((memoryUsed / memoryTotal) * 100),
+      networkIn: kbPerSecond("rx_sec"),
+      networkOut: kbPerSecond("tx_sec"),
       ...disks,
       memoryUsed,
       memoryTotal,
@@ -114,9 +109,6 @@ export class Collector {
           process: c.process || system.names.get(c.pid) || "",
         }))
         .sort((a, b) => a.localPort - b.localPort),
-      // The dashboard adds this point to its chart.
-      history: [point],
-      alerts: [],
     };
   }
 }

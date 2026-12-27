@@ -42,15 +42,6 @@ export class UsersService {
     return this.userRepo.findOneBy({ username });
   }
 
-  async findById(id: string): Promise<UserEntity | null> {
-    const uuidRegex =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (!uuidRegex.test(id)) {
-      return null;
-    }
-    return this.userRepo.findOneBy({ id });
-  }
-
   async findByIdOrUsername(id: string): Promise<UserEntity | null> {
     const uuidRegex =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

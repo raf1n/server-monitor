@@ -111,8 +111,9 @@ export interface ServerStats {
   dockerStatus?: SourceStatus;
   pm2Status?: SourceStatus;
   ports: PortInfo[];
-  history: MetricPoint[];
-  alerts: AlertEvent[];
+  /** Only made up by the dashboard's demo mode. */
+  history?: MetricPoint[];
+  alerts?: AlertEvent[];
 }
 
 /** An app whose log an admin is looking at. `id` is the one from the server's reports. */

@@ -59,7 +59,6 @@ async function bootstrap() {
       { path: 'health', method: RequestMethod.GET },
       'agent.js',
       'install.sh',
-      'agent-info',
     ],
   });
 

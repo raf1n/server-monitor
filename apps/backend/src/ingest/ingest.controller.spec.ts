@@ -12,7 +12,7 @@ const KEYS: Record<string, { id: string; serverId?: string }> = {
 function setup() {
   const logs = new LogsService();
   const controller = new IngestController(
-    { add: jest.fn() } as never,
+    { handle: jest.fn() } as never,
     { validate: async (key: string) => KEYS[key] ?? null } as never,
     { use: jest.fn() } as never,
     logs,

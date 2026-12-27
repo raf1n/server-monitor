@@ -12,7 +12,7 @@ import {
   ParseUUIDPipe,
 } from '@nestjs/common';
 import { AlertsService, Thresholds } from './alerts.service';
-import { ListAlertsQuery, CountAlertsQuery, AcknowledgeAllAlertsQuery } from '../dtos/alerts.dto';
+import { ListAlertsQuery, AcknowledgeAllAlertsQuery } from '../dtos/alerts.dto';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 
@@ -34,16 +34,6 @@ export class AlertsController {
       limit: query.limit ? parseInt(query.limit, 10) : 100,
       offset: query.offset ? parseInt(query.offset, 10) : 0,
     });
-  }
-
-  @Get('count')
-  async count(@Query() query: CountAlertsQuery) {
-    const count = await this.alerts.count({
-      serverId: query.serverId,
-      severity: query.severity,
-      acknowledged: query.acknowledged !== undefined ? query.acknowledged === 'true' : undefined,
-    });
-    return { count };
   }
 
   @Get('thresholds')

@@ -8,11 +8,8 @@ import {
   Logger,
   HttpCode,
   HttpStatus,
-  ForbiddenException,
   UseGuards,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { SessionsService, SessionUser } from '../auth/sessions.service';
@@ -26,25 +23,9 @@ export class UsersController {
 
   constructor(
     private readonly users: UsersService,
-    private readonly configService: ConfigService,
     private readonly sessions: SessionsService,
     private readonly gateway: StatsGateway,
   ) {}
-
-  @Public()
-  @Post('register')
-  @HttpCode(HttpStatus.CREATED)
-  async register(@Body() body: RegisterUserDto) {
-    const allowRegistration = this.configService.get<string>('ALLOW_REGISTRATION') === 'true';
-    if (!allowRegistration) {
-      throw new ForbiddenException(
-        'Registration is disabled. Ask an admin to create your account.',
-      );
-    }
-    const user = await this.users.create({ ...body, role: 'viewer' });
-
-    return user;
-  }
 
   @Post('create')
   @Roles('admin')

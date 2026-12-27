@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import type { ServerInfo, ServerStatus } from '@server-monitor/shared';
 import { Repository } from 'typeorm';
 import { AlertEntity } from '../database/entities/alert.entity';
 import { ApiKeyEntity } from '../database/entities/api-key.entity';
@@ -9,7 +10,6 @@ import { ServerEntity } from '../database/entities/server.entity';
 import { SettingsEntity } from '../database/entities/settings.entity';
 import { UpdateServerDto } from '../dtos/servers.dto';
 import { offlineAfterMs } from './offline-threshold';
-import { ServerPresence, ServerPresenceStore } from './server-presence.store';
 
 @Injectable()
 export class ServersService {
@@ -18,7 +18,6 @@ export class ServersService {
   constructor(
     @InjectRepository(ServerEntity)
     private readonly serverRepo: Repository<ServerEntity>,
-    private readonly presenceStore: ServerPresenceStore,
   ) {}
 
   /** Records a report. `recoveredAfterMs` is set when it ends an offline period. */
@@ -29,8 +28,6 @@ export class ServersService {
     intervalMs?: number,
     agentVersion?: string,
   ): Promise<{ name: string; recoveredAfterMs: number | null; disabled?: boolean }> {
-    this.presenceStore.upsert(id, host, name, intervalMs, agentVersion);
-
     try {
       const existing = await this.serverRepo.findOneBy({ id });
       const now = new Date();
@@ -69,33 +66,18 @@ export class ServersService {
     }
   }
 
-  async getById(id: string): Promise<ServerPresence | null> {
-    const all = await this.getAll();
-    return all.find((s) => s.id === id) || null;
-  }
-
-  async getAll(): Promise<ServerPresence[]> {
-    try {
-      const dbServers = await this.serverRepo.find({
-        order: { name: 'ASC' },
-      });
-      if (dbServers.length > 0) {
-        return dbServers.map((server) => ({
-          id: server.id,
-          name: server.label || server.name,
-          label: server.label ?? undefined,
-          disabled: server.disabled,
-          host: server.host,
-          status: server.status as 'online' | 'degraded' | 'offline',
-          agentIntervalMs: server.intervalMs ?? undefined,
-          agentVersion: server.agentVersion,
-        }));
-      }
-    } catch (err) {
-      this.logger.warn(`Listing servers from memory: ${(err as Error).message}`);
-    }
-
-    return this.presenceStore.list();
+  async getAll(): Promise<ServerInfo[]> {
+    const servers = await this.serverRepo.find({ order: { name: 'ASC' } });
+    return servers.map((server) => ({
+      id: server.id,
+      name: server.label || server.name,
+      label: server.label ?? undefined,
+      disabled: server.disabled,
+      host: server.host,
+      status: server.status as ServerStatus,
+      agentIntervalMs: server.intervalMs ?? undefined,
+      agentVersion: server.agentVersion,
+    }));
   }
 
   /** Online servers that missed their reports. Silence before `observingSince` is not counted. */
@@ -137,7 +119,6 @@ export class ServersService {
         await db.delete(entity, { serverId: id });
       }
     });
-    this.presenceStore.remove(id);
     this.logger.log(`Server deleted: ${id}`);
   }
 

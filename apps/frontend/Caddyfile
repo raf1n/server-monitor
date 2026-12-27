@@ -11,7 +11,7 @@
 {$SITE_ADDRESS::80} {
 	encode gzip
 
-	@backend path /api/* /socket.io/* /ingest /ingest/logs /health /agent.js /install.sh /agent-info
+	@backend path /api/* /socket.io/* /ingest /ingest/logs /health /agent.js /install.sh
 	handle @backend {
 		reverse_proxy {$BACKEND:backend:3300} {
 			# The backend limits requests per visitor address, so it needs the real one.

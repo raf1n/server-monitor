@@ -77,9 +77,6 @@ export class ServersController {
       processes: latest.processes ?? [],
       containers: latest.containers ?? [],
       ports: latest.ports ?? [],
-      // Only sent live. Charts and alerts have their own endpoints.
-      history: [],
-      alerts: [],
     };
   }
 

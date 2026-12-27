@@ -6,32 +6,25 @@ import {
   HttpCode,
   HttpStatus,
   UnauthorizedException,
-  BadRequestException,
   ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
-import { InjectQueue } from '@nestjs/bullmq';
-import { Queue } from 'bullmq';
-import { validateOrReject } from 'class-validator';
-import { plainToInstance } from 'class-transformer';
 import { timingSafeEqual } from 'crypto';
 import { Public } from '../auth/public.decorator';
-import { INGEST_QUEUE } from '../workers/workers.module';
 import { ApiKeysService } from '../api-keys/api-keys.service';
-import { IngestDataDto } from '../dtos/ingest.dto';
 import { LogReplyDto } from '../dtos/logs.dto';
 import { LogsService } from '../logs/logs.service';
 import { IngestQuotaService } from './ingest-quota.service';
-import { buildMetricsIngestJob, MetricsIngestJob } from './ingest.types';
+import { readReport } from './report';
+import { ReportsService } from './reports.service';
 
 @Public()
 @Throttle({ default: { limit: 300, ttl: 60_000 } })
 @Controller('ingest')
 export class IngestController {
   constructor(
-    @InjectQueue(INGEST_QUEUE)
-    private readonly ingestQueue: Queue<MetricsIngestJob>,
+    private readonly reports: ReportsService,
     private readonly apiKeys: ApiKeysService,
     private readonly quota: IngestQuotaService,
     private readonly logs: LogsService,
@@ -40,30 +33,17 @@ export class IngestController {
 
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
-  async ingest(@Body() rawBody: Record<string, unknown>, @Headers('x-api-key') apiKey: string) {
-    if (!apiKey) {
-      throw new UnauthorizedException('Missing x-api-key header');
-    }
+  async ingest(@Body() body: Record<string, unknown>, @Headers('x-api-key') apiKey: string) {
+    const report = readReport(body ?? {});
+    const { serverId } = report;
+    const key = await this.authenticate(apiKey, serverId);
+    await this.quota.use(key.id, serverId, Buffer.byteLength(JSON.stringify(report)));
+    await this.reports.handle(report);
 
-    // Validate scalar fields here. Lists are taken from the raw body when the job is built.
-    const dto = plainToInstance(IngestDataDto, rawBody);
-    try {
-      await validateOrReject(dto);
-    } catch (errors) {
-      throw new BadRequestException('Invalid ingest payload');
-    }
-
-    if (!dto.serverId) {
-      throw new BadRequestException('serverId is required');
-    }
-
-    const key = await this.authenticate(apiKey, dto.serverId);
-    await this.addMetricsJob(key.id, dto, rawBody);
-
-    const logs = this.logs.wanted(dto.serverId);
+    const logs = this.logs.wanted(serverId);
     if (logs.length > 0 && !key.ownsServer) {
       for (const request of logs) {
-        this.logs.answer(dto.serverId, { ...request, status: 'shared_key', lines: [] });
+        this.logs.answer(serverId, { ...request, status: 'shared_key', lines: [] });
       }
       return { accepted: true };
     }
@@ -106,18 +86,5 @@ export class IngestController {
       throw new UnauthorizedException('API key is not authorized for this server');
     }
     return { id: result.id, ownsServer: Boolean(result.serverId) };
-  }
-
-  private async addMetricsJob(
-    keyId: string,
-    dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'serverId'>>,
-    rawBody: Record<string, unknown>,
-  ): Promise<void> {
-    const job = buildMetricsIngestJob(dto, rawBody);
-    await this.quota.use(keyId, job.serverId, Buffer.byteLength(JSON.stringify(job)));
-    await this.ingestQueue.add('metrics', job, {
-      jobId: `${job.serverId}|${job.timestamp}`,
-      removeOnComplete: { age: 3600 },
-    });
   }
 }

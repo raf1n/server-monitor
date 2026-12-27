@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, Repository } from 'typeorm';
+import { Repository } from 'typeorm';
 import { NotificationEntity } from '../database/entities/notification.entity';
 import { NotificationDestinationResolver } from './notification-destination-resolver';
 import { TestNotificationDto } from '../dtos/notifications.dto';
@@ -128,10 +128,5 @@ export class NotificationsService {
       status: 'failed',
       meta: { error },
     });
-  }
-
-  async deleteOld(before: Date): Promise<number> {
-    const result = await this.notificationRepo.delete({ createdAt: LessThan(before) });
-    return result.affected || 0;
   }
 }

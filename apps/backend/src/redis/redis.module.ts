@@ -1,68 +1,52 @@
-import {
-  Module,
-  Global,
-  OnModuleDestroy,
-  Logger,
-  Inject,
-} from '@nestjs/common';
+import { Global, Inject, Logger, Module, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
-export const REDIS_PUBLISHER = 'REDIS_PUBLISHER';
-export const REDIS_SUBSCRIBER = 'REDIS_SUBSCRIBER';
+export const REDIS_CLIENT = 'REDIS_CLIENT';
 
-function createRedisClient(label: string, config: ConfigService): Redis {
-  const logger = new Logger(`Redis${label}`);
-  const client = new Redis({
-    host: config.get('REDIS_HOST', 'localhost'),
-    port: config.get('REDIS_PORT', 6379),
-    password: config.get('REDIS_PASSWORD') || undefined,
-    maxRetriesPerRequest: null,
-    lazyConnect: true,
-  });
-
-  client.on('error', (err) => {
-    logger.error(`Connection error: ${err.message}`);
-  });
-
-  client.on('reconnecting', () => {
-    logger.warn('Reconnecting...');
-  });
-
-  client.on('end', () => {
-    logger.warn('Connection ended');
-  });
-
-  return client;
-}
-
-const publisherProvider = {
-  provide: REDIS_PUBLISHER,
-  inject: [ConfigService],
-  useFactory: (config: ConfigService) => createRedisClient('Publisher', config),
-};
-
-const subscriberProvider = {
-  provide: REDIS_SUBSCRIBER,
-  inject: [ConfigService],
-  useFactory: (config: ConfigService) => createRedisClient('Subscriber', config),
-};
+const logger = new Logger('Redis');
 
 @Global()
 @Module({
-  providers: [publisherProvider, subscriberProvider],
-  exports: [REDIS_PUBLISHER, REDIS_SUBSCRIBER],
+  providers: [
+    {
+      provide: REDIS_CLIENT,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const client = new Redis({
+          host: config.get('REDIS_HOST', 'localhost'),
+          port: config.get('REDIS_PORT', 6379),
+          password: config.get('REDIS_PASSWORD') || undefined,
+          maxRetriesPerRequest: null,
+        });
+        client.on('error', (err) => logger.error(`Connection error: ${err.message}`));
+        client.on('reconnecting', () => logger.warn('Reconnecting...'));
+        return client;
+      },
+    },
+  ],
+  exports: [REDIS_CLIENT],
 })
-export class RedisModule implements OnModuleDestroy {
-  private readonly logger = new Logger(RedisModule.name);
+export class RedisModule implements OnModuleInit, OnModuleDestroy {
+  constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
-  constructor(
-    @Inject(REDIS_PUBLISHER) private readonly pub: Redis,
-    @Inject(REDIS_SUBSCRIBER) private readonly sub: Redis,
-  ) {}
+  onModuleInit() {
+    this.removeOldQueue().catch((err: Error) => {
+      logger.warn(`Could not remove the old queue: ${err.message}`);
+    });
+  }
 
   async onModuleDestroy() {
-    this.logger.log('Closing Redis connections...');
-    await Promise.allSettled([this.pub.quit(), this.sub.quit()]);
+    await this.redis.quit().catch(() => undefined);
+  }
+
+  /** Versions before 2027 kept reports in a queue, which nothing empties any more. */
+  private async removeOldQueue(): Promise<void> {
+    for await (const keys of this.redis.scanStream({
+      match: 'bull:metrics-ingest:*',
+      count: 500,
+    })) {
+      if (keys.length > 0) await this.redis.unlink(keys);
+    }
   }
 }

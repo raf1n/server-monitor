@@ -1,7 +1,7 @@
 import esbuild from 'esbuild';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { cpSync, existsSync } from 'node:fs';
+import { cpSync } from 'node:fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = path.join(__dirname, 'dist');
@@ -22,10 +22,4 @@ await esbuild.build({
   logLevel: 'info',
 });
 
-for (const file of ['install.sh', 'README.md']) {
-  const src = path.join(__dirname, file);
-  if (existsSync(src)) {
-    cpSync(src, path.join(distDir, file));
-    console.log(`✓ Copied ${file} to dist/`);
-  }
-}
+cpSync(path.join(__dirname, 'install.sh'), path.join(distDir, 'install.sh'));
