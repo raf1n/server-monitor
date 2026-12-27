@@ -6,29 +6,25 @@ import {
   OnGatewayDisconnect,
   OnGatewayInit,
 } from '@nestjs/websockets';
-import { Inject, OnModuleInit, Logger, UseGuards } from '@nestjs/common';
+import { Logger, UseGuards } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Server, Socket } from 'socket.io';
 import * as jwt from 'jsonwebtoken';
-import { REDIS_SUBSCRIBER } from '../redis/redis.module';
 import { WsThrottle, WsThrottlerGuard } from './ws-throttler.guard';
-import type Redis from 'ioredis';
+import type { ServerStats } from '@server-monitor/shared';
 import { SessionsService, TokenPayload } from '../auth/sessions.service';
 import { isAllowedOrigin } from '../common/request-origin';
 
 @WebSocketGateway({
   transports: ['websocket'],
 })
-export class StatsGateway
-  implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnGatewayInit
-{
+export class StatsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
   private readonly logger = new Logger(StatsGateway.name);
 
   @WebSocketServer()
   server!: Server;
 
   constructor(
-    @Inject(REDIS_SUBSCRIBER) private readonly redisSub: Redis,
     private readonly configService: ConfigService,
     private readonly sessions: SessionsService,
   ) {}
@@ -54,49 +50,9 @@ export class StatsGateway
     });
   }
 
-  private setupRedisSubscription() {
-    this.redisSub.psubscribe('stats:*', (err) => {
-      if (err) {
-        this.logger.error('Redis psubscribe error:', err);
-        return;
-      }
-      this.logger.log('Subscribed to stats:* on Redis');
-    });
-  }
-
-  onModuleInit() {
-    this.setupRedisSubscription();
-
-    this.redisSub.on(
-      'pmessage',
-      (_pattern: string, channel: string, message: string) => {
-        const serverId = channel.replace('stats:', '');
-        try {
-          const stats = JSON.parse(message);
-          this.server
-            .to(`server:${serverId}`)
-            .emit('stats', { serverId, ...stats });
-        } catch {
-          this.logger.error(
-            'Failed to parse stats message:',
-            message.slice(0, 100),
-          );
-        }
-      },
-    );
-
-    this.redisSub.on('reconnect', () => {
-      this.logger.warn('Redis subscriber reconnected — re-subscribing to stats:*');
-      this.setupRedisSubscription();
-    });
-
-    this.redisSub.on('error', (err) => {
-      this.logger.error(`Redis subscriber error: ${err.message}`);
-    });
-
-    this.redisSub.on('end', () => {
-      this.logger.warn('Redis subscriber connection ended');
-    });
+  /** Shows a report on the dashboards that have this server open. */
+  emitStats(stats: ServerStats): void {
+    this.server.to(`server:${stats.serverId}`).emit('stats', stats);
   }
 
   emitAlert(

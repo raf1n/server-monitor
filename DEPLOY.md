@@ -109,5 +109,4 @@ Agents using the master key and agents using per-server keys can coexist. The in
 - [ ] Revoke keys immediately when a server is decommissioned
 - [ ] Database backups configured (`pg_dump` or volume snapshots)
 - [ ] VPS firewall: only ports 80, 443 and 22 (SSH) open
-- [ ] `ALLOW_REGISTRATION=false` (default) — no open sign-ups
 - [ ] Regular updates (run the install command again)

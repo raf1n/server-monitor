@@ -27,7 +27,6 @@ import * as Joi from 'joi';
           .default('development'),
         METRICS_RETENTION_DAYS: Joi.number().default(7),
         INGEST_MAX_MB_PER_HOUR: Joi.number().positive().default(100),
-        ALLOW_REGISTRATION: Joi.boolean().default(false),
         ADMIN_USERNAME: Joi.string().default('admin'),
         ADMIN_PASSWORD: Joi.string().optional(),
         REDIS_PASSWORD: Joi.string().optional(),

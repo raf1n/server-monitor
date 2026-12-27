@@ -23,8 +23,6 @@ describe('ServersController', () => {
       processes: [{ id: '1' }],
       containers: [],
       ports: [{ localPort: 80 }],
-      history: [],
-      alerts: [],
     });
   });
 

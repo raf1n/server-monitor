@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import { Repository } from 'typeorm';
 import { UserEntity, UserRole } from '../database/entities/user.entity';
-import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.module';
 
 export const SESSION_SECONDS = 24 * 60 * 60;
 
@@ -28,7 +28,7 @@ export interface SessionUser {
 @Injectable()
 export class SessionsService {
   constructor(
-    @Inject(REDIS_PUBLISHER) private readonly redis: Redis,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
   ) {}
 

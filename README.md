@@ -2,26 +2,26 @@
 
 Real-time server monitoring and observability platform — lightweight, self-hosted, inspired by Datadog.
 
-Collects CPU, memory, disk, network, ports, processes, and Docker container metrics from multiple servers via a lightweight agent, streams them through a NestJS backend with Redis queueing and TimescaleDB storage, and visualizes everything in a real-time React dashboard.
+Collects CPU, memory, disk, network, ports, processes, and Docker container metrics from multiple servers via a lightweight agent, streams them through a NestJS backend with TimescaleDB storage, and visualizes everything in a real-time React dashboard.
 
 ## Architecture
 
 ```
-┌──────────┐   POST /ingest    ┌──────────┐   subscribe   ┌──────────┐
-│  Agent   │ ──────────────────→│ Backend  │ ←──────────── │ Frontend │
-│ (per VPS)│   (per-server key) │ (NestJS) │  (Socket.IO)  │ (React)  │
-└──────────┘                    ├──────────┤               └──────────┘
-                                │  Redis   │
-                                │ (BullMQ) │
-                                ├──────────┤
-                                │ Worker   │
-                                ├──────────┤
-                                │Timescale │
-                                │   DB     │
-                                └──────────┘
+┌───────────┐  POST /ingest   ┌───────────┐   live reports   ┌───────────┐
+│   Agent   │ ───────────────→│  Backend  │ ────────────────→│ Dashboard │
+│ (per VPS) │  (own API key)  │ (NestJS)  │   (Socket.IO)    │  (React)  │
+└───────────┘                 └─────┬─────┘                  └───────────┘
+                          ┌─────────┴─────────┐
+                    ┌─────┴─────┐       ┌─────┴─────┐
+                    │TimescaleDB│       │   Redis   │
+                    │  reports  │       │ logins,   │
+                    │  settings │       │ alert     │
+                    │  alerts   │       │ state,    │
+                    └───────────┘       │ limits    │
+                                        └───────────┘
 ```
 
-**Data flow**: Agent → HTTP POST → Redis Queue → Worker → DB + Redis Pub/Sub → WebSocket → Dashboard
+**Data flow**: the agent sends a report → the backend checks it, saves it, raises alerts, and shows it on open dashboards. When a report cannot be saved, the agent keeps it and sends it again.
 
 ## Quick Start
 
@@ -138,16 +138,15 @@ server-monitor/
 │   │       ├── app.module.ts
 │   │       ├── auth/             # JWT auth, roles guard, login
 │   │       ├── api-keys/         # Per-server API key management
-│   │       ├── users/            # User management + registration
-│   │       ├── ingest/           # POST /ingest endpoint
-│   │       ├── workers/          # BullMQ metrics processor
+│   │       ├── users/            # User management
+│   │       ├── ingest/           # Receives, checks and saves reports
 │   │       ├── websocket/        # Socket.IO real-time gateway
 │   │       ├── servers/          # Server registry API
 │   │       ├── alerts/           # Alerts CRUD + threshold evaluation
 │   │       ├── notifications/    # Email/webhook/Telegram/Discord dispatch
 │   │       ├── settings/         # Key-value settings store
 │   │       ├── database/         # TypeORM entities + TimescaleDB setup
-│   │       ├── redis/            # Redis pub/sub clients
+│   │       ├── redis/            # Redis client
 │   │       └── agent-distribution/ # Agent binary serving
 │   │
 │   └── frontend/       # React + Vite dashboard
@@ -214,7 +213,6 @@ server-monitor/
 | `DB_PASSWORD`            | Yes      | Password for PostgreSQL                                       |
 | `CORS_ORIGIN`            | No       | Frontend origin for CORS (e.g. `https://monitor.example.com`) |
 | `PUBLIC_BASE_URL`        | No       | Backend base URL used by `install.sh`                         |
-| `ALLOW_REGISTRATION`     | No       | `true` to allow open user registration (default: `false`)     |
 | `METRICS_RETENTION_DAYS` | No       | Auto-drop snapshots older than N days (default: `7`)          |
 
 ### Frontend (`apps/frontend/.env`)
@@ -254,7 +252,7 @@ Email also needs a mail server, which is set only in `.env`:
 ### Users
 
 - First admin user is auto-created from `ADMIN_PASSWORD` on first boot
-- Open registration is disabled by default (`ALLOW_REGISTRATION=false`)
+- Nobody can sign up on their own
 - Admins can create viewer accounts via `POST /api/users/create`
 - A login lasts 24 hours. Logging out ends it at once, and changing the password also logs out all other devices
 
@@ -346,7 +344,6 @@ Thresholds are served to the dashboard via `GET /alerts/thresholds` for real-tim
 | UI Library | shadcn/ui (Radix primitives)                                              |
 | Backend    | NestJS 10, TypeScript, Socket.IO                                          |
 | Database   | PostgreSQL 16 + TimescaleDB                                               |
-| Queue      | BullMQ (Redis)                                                            |
 | Agent      | Node.js, systeminformation (Docker stats), PM2                            |
 
 ## License

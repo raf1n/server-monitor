@@ -7,8 +7,7 @@ function setup(existing: unknown = null) {
     insert: jest.fn(async () => undefined),
     find: jest.fn(async () => [{ id: 's1', name: 'web-1', status: 'online' }]),
   };
-  const presence = { upsert: jest.fn(), list: jest.fn(() => []) };
-  return { repo, presence, service: new ServersService(repo as never, presence as never) };
+  return { repo, service: new ServersService(repo as never) };
 }
 
 describe('ServersService', () => {
@@ -43,16 +42,16 @@ describe('ServersService', () => {
 
 describe('ServersService management', () => {
   it('shows the label instead of the name, also in alerts', async () => {
-    const t = setup({ id: 's1', name: 'srv2171263', label: 'Shop', status: 'online' });
+    const t = setup({ id: 's1', name: 'vps-1', label: 'Shop', status: 'online' });
     t.repo.find.mockResolvedValueOnce([
-      { id: 's1', name: 'srv2171263', label: 'Shop', status: 'online' } as never,
+      { id: 's1', name: 'vps-1', label: 'Shop', status: 'online' } as never,
     ]);
     expect((await t.service.getAll())[0]).toMatchObject({ name: 'Shop', label: 'Shop' });
-    expect((await t.service.register('s1', 'h', 'srv2171263')).name).toBe('Shop');
+    expect((await t.service.register('s1', 'h', 'vps-1')).name).toBe('Shop');
     // The agent's own name is kept, for when the label is removed.
     expect(t.repo.update).toHaveBeenCalledWith(
       's1',
-      expect.objectContaining({ name: 'srv2171263' }),
+      expect.objectContaining({ name: 'vps-1' }),
     );
   });
 
@@ -88,7 +87,6 @@ describe('ServersService management', () => {
     Object.assign(t.repo, {
       manager: { transaction: (run: (m: typeof db) => Promise<void>) => run(db) },
     });
-    Object.assign(t.presence, { remove: jest.fn() });
     await t.service.remove('s1');
     expect(db.delete.mock.calls.map(([entity]) => (entity as { name: string }).name)).toEqual([
       'ServerEntity',

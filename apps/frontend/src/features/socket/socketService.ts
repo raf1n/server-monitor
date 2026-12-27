@@ -84,11 +84,10 @@ export function connect(dispatch: any, getState: () => any) {
     const currentId = getState().servers.selectedId;
     if (data.serverId !== currentId) return;
 
-    const latestPoint = data.history?.[data.history.length - 1];
     dispatch(setStats(data));
-    if (latestPoint) {
-      dispatch(appendToChartHistory({ point: latestPoint, range: getState().servers.timeRange }));
-    }
+    const { timestamp, cpu, memory, disk, networkIn, networkOut } = data;
+    const point = { timestamp, cpu, memory, disk, networkIn, networkOut };
+    dispatch(appendToChartHistory({ point, range: getState().servers.timeRange }));
   });
 
   socket.on("alert", (alert: AlertEvent & { serverId: string }) => {

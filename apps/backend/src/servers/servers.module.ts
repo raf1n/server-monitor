@@ -4,13 +4,12 @@ import { ServerEntity } from '../database/entities/server.entity';
 import { MetricSnapshotEntity } from '../database/entities/metric-snapshot.entity';
 import { ServersController } from './servers.controller';
 import { ServersService } from './servers.service';
-import { ServerPresenceStore } from './server-presence.store';
 
 @Global()
 @Module({
   imports: [TypeOrmModule.forFeature([ServerEntity, MetricSnapshotEntity])],
   controllers: [ServersController],
-  providers: [ServersService, ServerPresenceStore],
+  providers: [ServersService],
   exports: [ServersService],
 })
 export class ServersModule {}

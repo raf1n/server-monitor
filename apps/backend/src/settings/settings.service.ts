@@ -158,10 +158,6 @@ export class SettingsService implements OnModuleDestroy {
     return this.get(key, undefined);
   }
 
-  invalidateCache(key: string, serverId?: string): void {
-    this.cache.delete(this.cacheKey(key, serverId));
-  }
-
   private evictStale() {
     const now = Date.now();
     for (const [key, entry] of this.cache) {

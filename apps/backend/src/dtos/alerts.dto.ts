@@ -27,20 +27,6 @@ export class ListAlertsQuery {
   offset?: string;
 }
 
-export class CountAlertsQuery {
-  @IsOptional()
-  @IsString()
-  serverId?: string;
-
-  @IsOptional()
-  @IsBooleanString()
-  acknowledged?: string;
-
-  @IsOptional()
-  @IsString()
-  severity?: string;
-}
-
 export class AcknowledgeAllAlertsQuery {
   @IsOptional()
   @IsString()

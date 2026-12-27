@@ -5,7 +5,7 @@ Real-time server monitoring platform. Lightweight, self-hosted, inspired by Data
 ## Architecture
 
 ```
-Agent (VPS) → HTTP POST /ingest → Redis (BullMQ) → Worker → TimescaleDB + Redis Pub/Sub → WebSocket → React Dashboard
+Agent (VPS) → HTTP POST /ingest → Backend → TimescaleDB, alerts and WebSocket → React Dashboard
 ```
 
 ## Monorepo
@@ -45,7 +45,8 @@ pnpm docker:prod:rebuild
 ## Critical facts
 
 - **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent uses Vitest.
-- **Report path**: `scripts/report-test.mjs` (run by `scripts/smoke-test.sh`) sends reports to a real backend and checks what is saved, shown live and alerted. It knows nothing about the queue or Pub/Sub, so it must keep passing unchanged when those change.
+- **Report path**: `scripts/report-test.mjs` (run by `scripts/smoke-test.sh`) sends reports to a real backend and checks what is saved, shown live and alerted. It only looks from the outside, so it must keep passing unchanged when the inside changes.
+- **No queue**: `ingest/reports.service.ts` saves a report before the agent gets its answer. When saving fails the agent must get an error, because then it keeps the report and sends it again. Only a report that can never be saved gets a 400, which makes the agent drop it. Reports of one server are handled one at a time, since alerts compare each with the one before.
 - **CI**: `.github/workflows/ci.yml` builds, typechecks, lints and tests every pull request, then boots the backend against TimescaleDB and Redis.
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
@@ -62,9 +63,9 @@ pnpm docker:prod:rebuild
 - **Frontend demo mode**: auto-activates if backend is unreachable (mock data from `lib/mock-data.ts`).
 - **Required env vars** (app fails without): `JWT_SECRET`, `AGENT_API_KEY`, `ADMIN_PASSWORD`, `REDIS_PASSWORD`, `DB_PASSWORD`.
 - **`deploy.sh`** installs and updates the dashboard server. The `web` container (Caddy) serves the frontend with HTTPS, or listens on localhost behind an existing web server. It must never change an existing password in `.env`. `scripts/deploy-test.sh` tests it in CI only. New public backend routes outside `/api` must be added to `apps/frontend/Caddyfile`.
-- **Agent sources**: PM2 is read from the daemon's own socket (`~/.pm2/rpc.sock`), Docker from `/var/run/docker.sock`. Neither needs a command line tool. `pm2Status` and `dockerStatus` say why data is missing, so never report a failed read as an empty list with status `ok`. Container crash alerts fire on `running`→`exited` in the worker, except for exit codes 0 and 143.
-- **PM2 alerts**: `workers/pm2-watch.ts` decides, the worker raises. Its state is in Redis under `pm2:apps:<serverId>`.
+- **Agent sources**: PM2 is read from the daemon's own socket (`~/.pm2/rpc.sock`), Docker from `/var/run/docker.sock`. Neither needs a command line tool. `pm2Status` and `dockerStatus` say why data is missing, so never report a failed read as an empty list with status `ok`. Container crash alerts fire on `running`→`exited`, except for exit codes 0 and 143.
+- **PM2 alerts**: `ingest/pm2-watch.ts` decides, `reports.service.ts` raises. Its state is in Redis under `pm2:apps:<serverId>`.
 - **Website checks**: `site-checks/` in the backend, every 60 seconds. Two failures in a row raise an alert.
 - **Compression**: `database-init.service.ts` sets it up at startup. It needs chunks shorter than the retention time. `scripts/smoke-test.sh` proves it in CI.
 - **Agent installer**: `apps/agent/install.sh` works with and without root. `scripts/agent-install-test.sh` tests every way in CI only, because it changes the system.
-- **`buildMetricsIngestJob()`** in `apps/backend/src/ingest/ingest.types.ts` is the bridge from raw POST body to typed job. Any new top-level field in `ServerStats` must be extracted there, added to `MetricsIngestJob`, added to `NormalizedMetrics` in the worker, and added to the DB entity column to survive the pipeline. Fields without a column are only sent live.
+- **`readReport()`** in `apps/backend/src/ingest/report.ts` is the only place that checks the fields of a report. Add a new field of `ServerStats` there, and a column to `metric-snapshot.entity.ts` with a migration when it must be saved. Fields without a column are only sent live.

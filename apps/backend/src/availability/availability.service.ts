@@ -2,7 +2,7 @@ import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nest
 import type Redis from 'ioredis';
 import { AlertsService } from '../alerts/alerts.service';
 import { formatDuration } from '../common/format-duration';
-import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.module';
 import { ServersService } from '../servers/servers.service';
 
 const SWEEP_INTERVAL_MS = 15_000;
@@ -24,7 +24,7 @@ export class AvailabilityService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly servers: ServersService,
     private readonly alerts: AlertsService,
-    @Inject(REDIS_PUBLISHER) private readonly redis: Redis,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   onModuleInit() {

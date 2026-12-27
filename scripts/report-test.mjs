@@ -231,6 +231,14 @@ const tests = {
     );
   },
 
+  async "a report that can never be saved is refused, so the agent does not repeat it"() {
+    const processes = [{ id: "1", name: "bad \u0000 name" }];
+    assert.equal(await post(fullReport("rt-unsavable", { processes })), 400);
+    assert.equal(await post(fullReport("rt-unsavable", { uptime: 1e15 })), 400);
+    assert.equal(await post(fullReport("rt-unsavable", { cpu: 3 })), 202);
+    await eventually(async () => assert.equal((await latest("rt-unsavable")).cpu, 3));
+  },
+
   async "no report is lost while the database cannot save"() {
     const now = Date.now();
     const report = (i) => fullReport("rt-outage", { timestamp: now + i, cpu: i });

@@ -5,8 +5,7 @@
     "onlyBuiltDependencies": [
       "@nestjs/core",
       "bcrypt",
-      "esbuild",
-      "msgpackr-extract"
+      "esbuild"
     ],
     "ignoredBuiltDependencies": [
       "bcrypt"

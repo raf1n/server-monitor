@@ -44,16 +44,4 @@ export class AgentDistributionController {
       res.status(404).send('Not found');
     }
   }
-
-  @Get('agent-info')
-  @Header('Content-Type', 'text/markdown; charset=utf-8')
-  async getReadme(@Res() res: Response) {
-    try {
-      const file = await readFile(join(this.agentDistDir, 'README.md'), 'utf-8');
-      res.send(file);
-    } catch {
-      this.logger.error('Failed to read agent-info');
-      res.status(404).send('Not found');
-    }
-  }
 }

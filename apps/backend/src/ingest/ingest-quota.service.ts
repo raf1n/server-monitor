@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Redis from 'ioredis';
-import { REDIS_PUBLISHER } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.module';
 
 const HOUR_SECONDS = 3600;
 
@@ -11,7 +11,7 @@ export class IngestQuotaService {
   private readonly maxMb: number;
 
   constructor(
-    @Inject(REDIS_PUBLISHER) private readonly redis: Redis,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     config: ConfigService,
   ) {
     this.maxMb = Number(config.get('INGEST_MAX_MB_PER_HOUR', 100));

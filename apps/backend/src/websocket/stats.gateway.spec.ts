@@ -15,7 +15,6 @@ function connect({
   const token = jwt.sign({ sub: '1', jti: 's1' }, secret);
   const get = (key: string) => config[key];
   const gateway = new StatsGateway(
-    {} as never,
     { get, getOrThrow: get } as never,
     { find: async () => (sessionOpen ? user : null) } as never,
   );
