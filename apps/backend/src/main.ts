@@ -55,6 +55,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api', {
     exclude: [
       { path: 'ingest', method: RequestMethod.POST },
+      { path: 'ingest/logs', method: RequestMethod.POST },
       { path: 'health', method: RequestMethod.GET },
       'agent.js',
       'install.sh',

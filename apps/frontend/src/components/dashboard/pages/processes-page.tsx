@@ -15,6 +15,7 @@ import { useAppSelector } from "@/store";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { LogsButton } from "@/components/dashboard/log-viewer";
 import { SourceNotice } from "@/components/dashboard/source-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -413,6 +414,11 @@ export function ProcessesPage() {
                             ({proc.pid})
                           </span>
                         ) : null}
+                        {proc.source === "pm2" && (
+                          <span className="ml-3 inline-block">
+                            <LogsButton source="pm2" id={proc.id} name={proc.name} />
+                          </span>
+                        )}
                       </TableCell>
                       <TableCell>
                         <Badge

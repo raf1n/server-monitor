@@ -1,13 +1,23 @@
-import type { ServerStats } from "@server-monitor/shared";
+import type { LogReply, LogRequest, ServerStats } from "@server-monitor/shared";
 import { readFile, writeFile, mkdir } from "fs/promises";
 import { dirname, join } from "path";
 
 const MAX_BUFFER_SIZE = 60;
+const MAX_LOG_REQUESTS = 5;
 
 const BUFFER_FILE = process.env.BUFFER_FILE || join(__dirname, "buffer.json");
 
 /** The backend will never accept this report, so sending it again is pointless. */
 class RejectedError extends Error {}
+
+/** The only thing the agent takes from the dashboard, so anything unexpected is ignored. */
+export function parseLogRequests(value: unknown): LogRequest[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v) => (v?.source === "pm2" || v?.source === "docker") && typeof v.id === "string")
+    .slice(0, MAX_LOG_REQUESTS)
+    .map(({ source, id }) => ({ source, id }));
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -20,12 +30,7 @@ export class Sender {
   private readonly retryBackoff: number;
   private readonly buffer: ServerStats[] = [];
 
-  constructor(
-    url: string,
-    apiKey: string,
-    maxRetries = 3,
-    retryBackoff = 1000,
-  ) {
+  constructor(url: string, apiKey: string, maxRetries = 3, retryBackoff = 1000) {
     this.url = `${url.replace(/\/$/, "")}/ingest`;
     this.apiKey = apiKey;
     this.maxRetries = maxRetries;
@@ -35,11 +40,10 @@ export class Sender {
     });
   }
 
-  async send(data: ServerStats): Promise<void> {
+  async send(data: ServerStats): Promise<LogRequest[]> {
     for (let attempt = 0; attempt < this.maxRetries; attempt++) {
       try {
-        await this.sendOnce(data);
-        return;
+        return await this.sendOnce(data);
       } catch (err) {
         if (err instanceof RejectedError) throw err;
         const isLast = attempt === this.maxRetries - 1;
@@ -47,11 +51,11 @@ export class Sender {
           await this.bufferData(data);
           throw err;
         }
-        const delay =
-          this.retryBackoff * Math.pow(2, attempt) + Math.random() * 500;
+        const delay = this.retryBackoff * Math.pow(2, attempt) + Math.random() * 500;
         await sleep(delay);
       }
     }
+    return [];
   }
 
   async flushBuffer(): Promise<void> {
@@ -109,11 +113,21 @@ export class Sender {
     }
   }
 
-  async sendOnce(data: ServerStats): Promise<void> {
+  /** Sends a report. Returns the logs that an admin is looking at. */
+  async sendOnce(data: ServerStats): Promise<LogRequest[]> {
+    return this.post(this.url, data);
+  }
+
+  /** Sends a log. Returns the logs that are still wanted. */
+  async sendLog(serverId: string, reply: LogReply): Promise<LogRequest[]> {
+    return this.post(`${this.url}/logs`, { serverId, ...reply });
+  }
+
+  private async post(url: string, data: unknown): Promise<LogRequest[]> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
-      const res = await fetch(this.url, {
+      const res = await fetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -122,14 +136,18 @@ export class Sender {
         body: JSON.stringify(data),
         signal: controller.signal,
       });
+      const body = (await res.json().catch(() => null)) as {
+        message?: string;
+        logs?: unknown;
+      } | null;
       if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { message?: string } | null;
         const message = body?.message ?? res.statusText;
         const reason = `the backend answered ${res.status}: ${message}`;
         throw res.status === 400 || res.status === 413
           ? new RejectedError(reason)
           : new Error(reason);
       }
+      return parseLogRequests(body?.logs);
     } finally {
       clearTimeout(timeout);
     }

@@ -19,6 +19,7 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { ApiKeysModule } from './api-keys/api-keys.module';
+import { LogsModule } from './logs/logs.module';
 import { SiteChecksModule } from './site-checks/site-checks.module';
 
 @Module({
@@ -54,6 +55,7 @@ import { SiteChecksModule } from './site-checks/site-checks.module';
     SettingsModule,
     ApiKeysModule,
     SiteChecksModule,
+    LogsModule,
   ],
   providers: [
     {

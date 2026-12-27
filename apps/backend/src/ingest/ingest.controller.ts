@@ -7,6 +7,7 @@ import {
   HttpStatus,
   UnauthorizedException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Throttle } from '@nestjs/throttler';
@@ -19,6 +20,8 @@ import { Public } from '../auth/public.decorator';
 import { INGEST_QUEUE } from '../workers/workers.module';
 import { ApiKeysService } from '../api-keys/api-keys.service';
 import { IngestDataDto } from '../dtos/ingest.dto';
+import { LogReplyDto } from '../dtos/logs.dto';
+import { LogsService } from '../logs/logs.service';
 import { IngestQuotaService } from './ingest-quota.service';
 import { buildMetricsIngestJob, MetricsIngestJob } from './ingest.types';
 
@@ -31,6 +34,7 @@ export class IngestController {
     private readonly ingestQueue: Queue<MetricsIngestJob>,
     private readonly apiKeys: ApiKeysService,
     private readonly quota: IngestQuotaService,
+    private readonly logs: LogsService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -53,29 +57,55 @@ export class IngestController {
       throw new BadRequestException('serverId is required');
     }
 
-    // Check master key first (env var)
-    const masterKey = this.configService.get<string>('AGENT_API_KEY');
-    if (
-      masterKey &&
-      apiKey.length === masterKey.length &&
-      timingSafeEqual(Buffer.from(apiKey), Buffer.from(masterKey))
-    ) {
-      await this.addMetricsJob('master', dto, rawBody);
+    const key = await this.authenticate(apiKey, dto.serverId);
+    await this.addMetricsJob(key.id, dto, rawBody);
+
+    const logs = this.logs.wanted(dto.serverId);
+    if (logs.length > 0 && !key.ownsServer) {
+      for (const request of logs) {
+        this.logs.answer(dto.serverId, { ...request, status: 'shared_key', lines: [] });
+      }
       return { accepted: true };
+    }
+    return { accepted: true, logs };
+  }
+
+  /** Takes a log that an admin is looking at. Answers which logs are still wanted. */
+  @Post('logs')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async receiveLog(@Body() body: LogReplyDto, @Headers('x-api-key') apiKey: string) {
+    const key = await this.authenticate(apiKey, body.serverId);
+    // With a key for all servers, one hacked server could show made-up logs for the others.
+    if (!key.ownsServer) {
+      throw new ForbiddenException('Sending logs needs an API key made for this server');
+    }
+    this.logs.answer(body.serverId, body);
+    return { accepted: true, logs: this.logs.wanted(body.serverId) };
+  }
+
+  private async authenticate(
+    apiKey: string | undefined,
+    serverId: string,
+  ): Promise<{ id: string; ownsServer: boolean }> {
+    if (!apiKey) {
+      throw new UnauthorizedException('Missing x-api-key header');
+    }
+
+    // Check master key first (env var)
+    const given = Buffer.from(apiKey);
+    const master = Buffer.from(this.configService.get<string>('AGENT_API_KEY') ?? '');
+    if (master.length > 0 && given.length === master.length && timingSafeEqual(given, master)) {
+      return { id: 'master', ownsServer: false };
     }
 
     // Check per-server API keys in database
     const result = await this.apiKeys.validate(apiKey);
-    if (result) {
-      // Only keys made before the server ID was required can lack one.
-      if (result.serverId && dto.serverId !== result.serverId) {
-        throw new UnauthorizedException('API key is not authorized for this server');
-      }
-      await this.addMetricsJob(result.id, dto, rawBody);
-      return { accepted: true };
+    if (!result) throw new UnauthorizedException('Invalid API key');
+    // Only keys made before the server ID was required can lack one.
+    if (result.serverId && serverId !== result.serverId) {
+      throw new UnauthorizedException('API key is not authorized for this server');
     }
-
-    throw new UnauthorizedException('Invalid API key');
+    return { id: result.id, ownsServer: Boolean(result.serverId) };
   }
 
   private async addMetricsJob(

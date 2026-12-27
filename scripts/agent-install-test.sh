@@ -28,9 +28,10 @@ DOCKER_SEEN='([.containers[] | select(.name == "up" and .state == "running" and 
 
 step "Prepare PM2 and Docker"
 npm install --silent --global pm2@5
-echo 'setInterval(() => {}, 1000)' >"$WORK/shop.js"
+echo 'setInterval(() => console.log("for sale, password=hunter2"), 1000)' >"$WORK/shop.js"
 pm2 start "$WORK/shop.js" --name shop >/dev/null
 docker run -d --name up redis:7-alpine >/dev/null
+UP_ID="$(docker ps -q --filter name=^up$)"
 docker run --name down redis:7-alpine sh -c 'exit 3' || true
 
 step "Without root"
@@ -46,6 +47,25 @@ install
 said 'Report from "user-mode" accepted'
 install --uninstall
 [[ ! -e "$HOME/.server-monitor-agent" ]] || fail "files left behind"
+
+step "Logs, only when allowed"
+KEY="$(curl -sf -X POST "$BASE/api/api-keys" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' -d '{"serverId":"log-mode"}' | jq -r .key)"
+expect_log() { # source, id, jq test
+  for _ in $(seq 20); do
+    curl -sf -X POST "$BASE/api/servers/log-mode/logs" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' \
+      -d "{\"source\":\"$1\",\"id\":\"$2\"}" >"$WORK/log" || true
+    jq -e "$3" "$WORK/log" >/dev/null 2>&1 && return
+    sleep 1
+  done
+  cat "$WORK/log"
+  fail "log of $2: $3"
+}
+install --api-key "$KEY" --server-id log-mode --interval 2000
+expect_log pm2 pm2-shop-0 '.reply.status == "not_allowed"'
+install --allow-logs
+expect_log pm2 pm2-shop-0 '.reply.lines | any(.text == "for sale, password=***")'
+expect_log docker "$UP_ID" '.reply.lines | any(.text | contains("Ready to accept connections"))'
+install --uninstall
 
 step "Without root or a user systemd, under PM2"
 AS=(env XDG_RUNTIME_DIR=/nonexistent)

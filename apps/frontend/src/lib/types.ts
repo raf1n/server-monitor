@@ -11,6 +11,9 @@ export type {
   PortInfo,
   ServerStats,
   SourceStatus,
+  LogRequest,
+  LogLine,
+  LogReply,
 } from "@server-monitor/shared";
 
 export interface Thresholds {
