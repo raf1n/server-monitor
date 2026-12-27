@@ -12,6 +12,9 @@ const ServersPage = lazy(() =>
 const ProcessesPage = lazy(() =>
   import("./components/dashboard/pages/processes-page").then((m) => ({ default: m.ProcessesPage })),
 );
+const Pm2Page = lazy(() =>
+  import("./components/dashboard/pages/pm2-page").then((m) => ({ default: m.Pm2Page })),
+);
 const AlertsPage = lazy(() =>
   import("./components/dashboard/pages/alerts-page").then((m) => ({ default: m.AlertsPage })),
 );
@@ -69,6 +72,14 @@ export const router = createBrowserRouter([
         element: (
           <SuspenseWrapper>
             <ServersPage />
+          </SuspenseWrapper>
+        ),
+      },
+      {
+        path: "pm2",
+        element: (
+          <SuspenseWrapper>
+            <Pm2Page />
           </SuspenseWrapper>
         ),
       },
