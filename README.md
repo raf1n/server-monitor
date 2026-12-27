@@ -21,7 +21,7 @@ Collects CPU, memory, disk, network, ports, processes, and Docker container metr
                                         └───────────┘
 ```
 
-**Data flow**: the agent sends a report → the backend checks it, saves it, raises alerts, and shows it on open dashboards. When a report cannot be saved, the agent keeps it and sends it again.
+**Data flow**: the agent sends a report → the backend checks it, saves it, raises alerts, and shows it on open dashboards. When a report cannot be saved, the agent keeps it and sends it again. [How it works](HOW-IT-WORKS.md) explains the whole system in 10 minutes.
 
 ## Quick Start
 

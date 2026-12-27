@@ -44,6 +44,7 @@ pnpm docker:prod:rebuild
 
 ## Critical facts
 
+- **Guide**: `HOW-IT-WORKS.md` explains the system to people. Update it when a change makes it wrong.
 - **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent uses Vitest.
 - **Report path**: `scripts/report-test.mjs` (run by `scripts/smoke-test.sh`) sends reports to a real backend and checks what is saved, shown live and alerted. It only looks from the outside, so it must keep passing unchanged when the inside changes.
 - **No queue**: `ingest/reports.service.ts` saves a report before the agent gets its answer. When saving fails the agent must get an error, because then it keeps the report and sends it again. Only a report that can never be saved gets a 400, which makes the agent drop it. Reports of one server are handled one at a time, since alerts compare each with the one before.
