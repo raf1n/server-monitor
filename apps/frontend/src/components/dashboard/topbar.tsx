@@ -15,6 +15,7 @@ import { useAppSelector, useAppDispatch } from "@/store";
 import { useGetServersQuery } from "@/features/servers/serversApi";
 import { selectSelectedId, selectTimeRange } from "@/features/servers/serversSelectors";
 import { selectServer, setTimeRange } from "@/features/servers/serversSlice";
+import { shownStatus } from "@/features/servers/shown-status";
 import { selectUser } from "@/features/auth/authSelectors";
 import { useLogoutMutation } from "@/features/auth/authApi";
 import { logoutAction } from "@/store/actions";
@@ -51,7 +52,7 @@ interface TopbarProps {
   onToggleSidebar?: () => void;
 }
 
-const STATUS_META: Record<ServerStatus, { label: string; dot: string; text: string }> = {
+const STATUS_META: Record<ServerStatus | "disabled", { label: string; dot: string; text: string }> = {
   online: { label: "Online", dot: "bg-success", text: "text-success" },
   offline: {
     label: "Offline",
@@ -59,6 +60,7 @@ const STATUS_META: Record<ServerStatus, { label: string; dot: string; text: stri
     text: "text-destructive",
   },
   degraded: { label: "Degraded", dot: "bg-warning", text: "text-warning" },
+  disabled: { label: "Disabled", dot: "bg-muted-foreground", text: "text-muted-foreground" },
 };
 
 const CONNECTION_META: Record<ConnectionState, { label: string; dot: string }> = {
@@ -96,7 +98,7 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
   });
 
   const selectedServer = servers.find((s) => s.id === serverId) ?? servers[0];
-  const statusMeta = selectedServer ? STATUS_META[selectedServer.status] : STATUS_META.online;
+  const statusMeta = STATUS_META[selectedServer ? shownStatus(selectedServer) : "online"];
   const connMeta = CONNECTION_META[connection];
 
   const unacked = alerts.filter((a) => !a.acknowledged);
@@ -134,13 +136,12 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
           </SelectTrigger>
           <SelectContent>
             {servers.map((server) => {
-              const meta = STATUS_META[server.status];
+              const meta = STATUS_META[shownStatus(server)];
               return (
                 <SelectItem key={server.id} value={server.id}>
                   <div className="flex items-center gap-2">
                     <span className={cn("h-2 w-2 rounded-full", meta.dot)} />
                     <span className="font-medium">{server.name}</span>
-                    <span className="text-xs text-muted-foreground">{server.region}</span>
                   </div>
                 </SelectItem>
               );

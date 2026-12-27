@@ -65,6 +65,20 @@ KEY="$(curl -sf -X POST "$BASE/api/api-keys" -H "Cookie: token=$TOKEN" -H 'Conte
 report_as() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/ingest" -H "x-api-key: $KEY" -H 'Content-Type: application/json' -d "{\"serverId\":\"$1\"}"; }
 [[ "$(report_as key-a)" == 202 ]] || fail "report with a server's own key"
 [[ "$(report_as smoke)" == 401 ]] || fail "report with another server's key"
+
+[[ "$(status -X PATCH "$BASE/api/servers/smoke" -H 'Content-Type: application/json' -d '{"label":"Shop","disabled":true}')" == 200 ]] || fail "label and disable"
+servers() { curl -sf -H "Cookie: token=$TOKEN" "$BASE/api/servers"; }
+servers | grep -q '"name":"Shop","label":"Shop","disabled":true' || fail "label and disabled state"
+# Its rows are partly compressed by now.
+[[ "$(status -X DELETE "$BASE/api/servers/smoke")" == 204 ]] || fail "delete a server"
+servers | grep -q '"id":"smoke"' && fail "deleted server is still listed"
+[[ "$(db "SELECT count(*) FROM metric_snapshots WHERE \"serverId\" = 'smoke'")" == 0 ]] || fail "metrics of a deleted server"
+for _ in $(seq 10); do
+  servers | grep -q '"id":"key-a"' && break
+  sleep 1
+done
+[[ "$(status -X DELETE "$BASE/api/servers/key-a")" == 204 ]] || fail "delete a server with a key"
+[[ "$(report_as key-a)" == 401 ]] || fail "key of a deleted server"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then

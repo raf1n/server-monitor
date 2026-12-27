@@ -78,13 +78,14 @@ export class MetricsProcessor extends WorkerHost {
     const serverId = data.serverId;
     if (!serverId) return;
 
-    const { name, recoveredAfterMs } = await this.servers.register(
+    const { name, recoveredAfterMs, disabled } = await this.servers.register(
       serverId,
       data.host,
       data.name,
       data.intervalMs,
       data.version,
     );
+    if (disabled) return;
     if (recoveredAfterMs !== null) {
       try {
         await this.availability?.announceRecovery(serverId, name, recoveredAfterMs);

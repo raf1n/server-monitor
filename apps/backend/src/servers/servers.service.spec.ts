@@ -41,6 +41,73 @@ describe('ServersService', () => {
   });
 });
 
+describe('ServersService management', () => {
+  it('shows the label instead of the name, also in alerts', async () => {
+    const t = setup({ id: 's1', name: 'srv2171263', label: 'Shop', status: 'online' });
+    t.repo.find.mockResolvedValueOnce([
+      { id: 's1', name: 'srv2171263', label: 'Shop', status: 'online' } as never,
+    ]);
+    expect((await t.service.getAll())[0]).toMatchObject({ name: 'Shop', label: 'Shop' });
+    expect((await t.service.register('s1', 'h', 'srv2171263')).name).toBe('Shop');
+    // The agent's own name is kept, for when the label is removed.
+    expect(t.repo.update).toHaveBeenCalledWith(
+      's1',
+      expect.objectContaining({ name: 'srv2171263' }),
+    );
+  });
+
+  it('does not touch a disabled server when it reports', async () => {
+    const t = setup({ id: 's1', name: 'web-1', disabled: true, status: 'online' });
+    expect(await t.service.register('s1')).toMatchObject({ disabled: true });
+    expect(t.repo.update).not.toHaveBeenCalled();
+  });
+
+  it('removes a label that is empty, and leaves the rest alone', async () => {
+    const t = setup();
+    await t.service.update('s1', { label: '  ' });
+    expect(t.repo.update).toHaveBeenCalledWith('s1', { label: null });
+  });
+
+  it('gives a server time to report after it is enabled', async () => {
+    const t = setup();
+    await t.service.update('s1', { disabled: false });
+    expect(t.repo.update).toHaveBeenCalledWith('s1', {
+      disabled: false,
+      status: 'online',
+      lastSeen: expect.any(Date),
+    });
+  });
+
+  it('deletes a server with its data and revokes its keys', async () => {
+    const t = setup();
+    const db = {
+      delete: jest.fn<Promise<{ affected: number }>, unknown[]>(async () => ({ affected: 1 })),
+      update: jest.fn(),
+      query: jest.fn(),
+    };
+    Object.assign(t.repo, {
+      manager: { transaction: (run: (m: typeof db) => Promise<void>) => run(db) },
+    });
+    Object.assign(t.presence, { remove: jest.fn() });
+    await t.service.remove('s1');
+    expect(db.delete.mock.calls.map(([entity]) => (entity as { name: string }).name)).toEqual([
+      'ServerEntity',
+      'MetricSnapshotEntity',
+      'AlertEntity',
+      'NotificationEntity',
+      'SettingsEntity',
+    ]);
+    expect(db.update).toHaveBeenCalledWith(
+      expect.anything(),
+      { serverId: 's1' },
+      { revoked: true },
+    );
+
+    db.delete.mockResolvedValueOnce({ affected: 0 });
+    await expect(t.service.remove('unknown')).rejects.toThrow('Server not found');
+  });
+});
+
 describe('ServersService.findSilent', () => {
   const now = new Date('2026-12-25T12:00:00Z');
   const ago = (s: number) => new Date(now.getTime() - s * 1000);

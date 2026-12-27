@@ -27,9 +27,11 @@ export type SourceStatus = "ok" | "not_running" | "no_permission" | "error";
 
 export interface ServerInfo {
   id: string;
+  /** The label when there is one, otherwise the name that the agent sends. */
   name: string;
+  label?: string;
+  disabled?: boolean;
   host: string;
-  region: string;
   status: ServerStatus;
   agentIntervalMs?: number;
   agentVersion?: string;

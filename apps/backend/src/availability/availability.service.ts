@@ -42,12 +42,13 @@ export class AvailabilityService implements OnModuleInit, OnModuleDestroy {
       if (this.redis.status !== 'ready') throw new Error('Redis is not connected');
 
       for (const server of await this.servers.findSilent(this.observingSince, now)) {
+        const name = server.label || server.name;
         const lastSeen = server.lastSeen.toISOString().slice(0, 16).replace('T', ' ');
         // Alert first: if saving it fails, the server is still "online" and the next sweep retries.
         await this.alerts.raise({
           serverId: server.id,
-          title: `${server.name} is down`,
-          message: `${server.name} stopped reporting. Last seen ${lastSeen} UTC.`,
+          title: `${name} is down`,
+          message: `${name} stopped reporting. Last seen ${lastSeen} UTC.`,
           severity: 'critical',
           source: 'availability.monitor',
         });

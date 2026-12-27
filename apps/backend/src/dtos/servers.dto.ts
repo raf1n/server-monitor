@@ -1,4 +1,4 @@
-import { IsIn, IsOptional } from 'class-validator';
+import { IsBoolean, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -16,4 +16,16 @@ export class ListMetricsQuery {
   @IsOptional()
   @IsIn(Object.keys(METRIC_RANGES))
   range?: keyof typeof METRIC_RANGES;
+}
+
+export class UpdateServerDto {
+  /** Empty to go back to the name that the agent sends. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  disabled?: boolean;
 }
