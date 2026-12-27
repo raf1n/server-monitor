@@ -260,7 +260,7 @@ Email also needs a mail server, which is set only in `.env`:
 
 ### Logs
 
-Admins can read the last lines of PM2 apps and Docker containers from the **Processes** and **Containers** pages. This is off until you allow it on a server:
+Admins can read the last lines of PM2 apps and Docker containers from the **Processes** and **Containers** pages. This is off until you allow it on a server, with **Allow reading logs** when you create its key, or later with:
 
 ```bash
 curl -fsSL https://your-domain/install.sh | bash -s -- --allow-logs
