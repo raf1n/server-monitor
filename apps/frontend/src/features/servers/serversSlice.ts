@@ -1,10 +1,7 @@
 import { createSlice } from "@reduxjs/toolkit";
 import type { PayloadAction } from "@reduxjs/toolkit";
 import type { ServerInfo, TimeRange } from "@/lib/types";
-import { DEMO_SERVERS } from "@/lib/mock-data";
 import { serversApi } from "./serversApi";
-
-const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
 
 export interface ServersState {
   servers: ServerInfo[];
@@ -12,11 +9,9 @@ export interface ServersState {
   timeRange: TimeRange;
 }
 
-const isLive = API_HOST !== undefined;
-
 const initialState: ServersState = {
-  servers: isLive ? [] : DEMO_SERVERS,
-  selectedId: isLive ? "" : (DEMO_SERVERS[0]?.id ?? ""),
+  servers: [],
+  selectedId: "",
   timeRange: "5m",
 };
 

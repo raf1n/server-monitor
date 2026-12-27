@@ -46,7 +46,7 @@ export function ProcessesPage() {
   });
   const { currentData: apiProcesses = NO_PROCESSES, isFetching } = useGetProcessesQuery(
     { serverId },
-    { skip: import.meta.env.VITE_API_URL === undefined || !serverId },
+    { skip: !serverId },
   );
 
   const processes = stats?.processes ?? apiProcesses;

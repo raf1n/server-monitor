@@ -39,7 +39,7 @@ docker compose up --build
 pnpm dev:agent
 ```
 
-Open **http://localhost:5173** — runs in demo mode automatically if no backend is detected.
+Open **http://localhost:5173** and log in as `admin` with the password `admin`.
 
 ### Option B: Local development
 
@@ -58,7 +58,7 @@ pnpm dev
 pnpm dev:agent
 ```
 
-Open **http://localhost:5173** — runs in demo mode automatically if no backend is detected.
+Open **http://localhost:5173** and log in as `admin` with the `ADMIN_PASSWORD` from your `.env`.
 
 ## Deployment
 
@@ -160,7 +160,7 @@ server-monitor/
 │           ├── router.tsx             # Route definitions
 │           ├── store/                 # Redux store (RTK + feature slices)
 │           ├── hooks/                 # React hooks
-│           └── lib/                   # Types, utils, mock data
+│           └── lib/                   # Types, utils
 │
 └── packages/
     └── shared/         # Shared TypeScript types

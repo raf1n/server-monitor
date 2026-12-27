@@ -42,7 +42,6 @@ function errorText(error: unknown): string {
 export function WebsitesPage() {
   const isAdmin = useAppSelector(selectUser)?.role === "admin";
   const { data: sites = [], isLoading } = useListSiteChecksQuery(undefined, {
-    skip: import.meta.env.VITE_API_URL === undefined,
     pollingInterval: 15_000,
   });
   const [addSite, { isLoading: adding, error }] = useAddSiteCheckMutation();

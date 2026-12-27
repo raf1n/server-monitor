@@ -12,7 +12,7 @@ export interface AlertsState {
 const initialState: AlertsState = {
   alerts: [],
   // Only until the first answer. Later refreshes happen in the background.
-  alertsLoading: import.meta.env.VITE_API_URL !== undefined,
+  alertsLoading: true,
   alertsError: null,
 };
 

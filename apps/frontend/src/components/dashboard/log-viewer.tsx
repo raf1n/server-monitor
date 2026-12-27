@@ -5,6 +5,7 @@ import { selectUser } from "@/features/auth/authSelectors";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { useGetLogQuery } from "@/features/logs/logsApi";
 import type { LogLine, LogReply, LogRequest } from "@/lib/types";
+import { API_URL } from "@/lib/backend";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +32,7 @@ function Problem({
   status: LogReply["status"] | "silent";
   serverId: string;
 }) {
-  const origin = import.meta.env.VITE_API_URL || window.location.origin;
+  const origin = API_URL || window.location.origin;
   const allow = (
     <>
       <code className="block select-all break-all rounded-md bg-muted p-3 text-left font-mono text-xs text-foreground">

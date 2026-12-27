@@ -55,6 +55,15 @@ describe('ServersService management', () => {
     );
   });
 
+  it('shows any status but online as offline', async () => {
+    const t = setup();
+    t.repo.find.mockResolvedValueOnce([
+      { id: 's1', name: 'a', status: 'online' } as never,
+      { id: 's2', name: 'b', status: 'degraded' } as never,
+    ]);
+    expect((await t.service.getAll()).map((s) => s.status)).toEqual(['online', 'offline']);
+  });
+
   it('does not touch a disabled server when it reports', async () => {
     const t = setup({ id: 's1', name: 'web-1', disabled: true, status: 'online' });
     expect(await t.service.register('s1')).toMatchObject({ disabled: true });

@@ -189,7 +189,7 @@ export function ContainersPage() {
   const [filterState, setFilterState] = useState<string>("all");
   const { currentData: apiContainers = NO_CONTAINERS, isFetching: apiLoading } = useGetContainersQuery(
     { serverId: serverId! },
-    { skip: import.meta.env.VITE_API_URL === undefined || !serverId },
+    { skip: !serverId },
   );
 
   const containers = stats?.containers ?? apiContainers;

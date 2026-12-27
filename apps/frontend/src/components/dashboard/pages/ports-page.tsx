@@ -14,12 +14,8 @@ export function PortsPage() {
   const serverId = useAppSelector(selectSelectedId);
   const settings = useAppSelector(selectSettings);
   const compactMode = settings.compactMode;
-  const isLive = import.meta.env.VITE_API_URL !== undefined;
 
-  const { data: apiPorts = [] } = useGetPortsQuery(
-    { serverId: serverId! },
-    { skip: !isLive || !serverId },
-  );
+  const { data: apiPorts = [] } = useGetPortsQuery({ serverId: serverId! }, { skip: !serverId });
 
   const ports = stats?.ports ?? apiPorts;
 
@@ -116,7 +112,7 @@ export function PortsPage() {
           </p>
         </div>
       ) : (
-        <PortsTable ports={ports} loading={false} compactMode={compactMode} />
+        <PortsTable ports={ports} compactMode={compactMode} />
       )}
     </div>
   );

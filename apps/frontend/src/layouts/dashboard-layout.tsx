@@ -15,8 +15,6 @@ import { selectSettings } from "@/features/settings/settingsSelectors";
 import { connectSocket } from "@/features/socket/socketActions";
 import { TIME_RANGES, type TimeRange } from "@/lib/types";
 
-const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
-
 /** How often server status and alerts are read again. The backend checks for silence as often. */
 const REFRESH_MS = 15_000;
 
@@ -35,7 +33,7 @@ export default function DashboardLayout() {
   useGetMeQuery();
 
   // The live connection only covers the selected server. These cover all of them.
-  const skip = API_HOST === undefined || !isAuthenticated;
+  const skip = !isAuthenticated;
   useGetServersQuery(undefined, { skip, pollingInterval: REFRESH_MS });
   useListAlertsQuery({}, { skip, pollingInterval: REFRESH_MS });
   // Shows the last report at once, also for a server that is offline and sends nothing.
@@ -48,7 +46,7 @@ export default function DashboardLayout() {
 
   useEffect(() => {
     if (initRef.current) return;
-    if (API_HOST !== undefined && servers.length === 0) return;
+    if (servers.length === 0) return;
     initRef.current = true;
 
     const urlServer = searchParams.get("server") || servers[0]?.id || selectedId || "";
@@ -138,15 +136,14 @@ export default function DashboardLayout() {
     }
   }, [alerts, settings.soundEnabled, settings.notifications]);
 
-  const isLive = API_HOST !== undefined;
-  if (isLive && authLoading) {
+  if (authLoading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
         <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
   }
-  if (isLive && !isAuthenticated) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 

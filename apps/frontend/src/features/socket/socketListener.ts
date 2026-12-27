@@ -23,8 +23,8 @@ socketMiddleware.startListening({
 
 socketMiddleware.startListening({
   actionCreator: selectServer,
-  effect: (action, listenerApi) => {
-    socketService.switchRoom(action.payload, listenerApi.dispatch, listenerApi.getState);
+  effect: (action) => {
+    socketService.switchRoom(action.payload);
   },
 });
 

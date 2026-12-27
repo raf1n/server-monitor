@@ -59,13 +59,11 @@ const STATUS_META: Record<ServerStatus | "disabled", { label: string; dot: strin
     dot: "bg-destructive",
     text: "text-destructive",
   },
-  degraded: { label: "Degraded", dot: "bg-warning", text: "text-warning" },
   disabled: { label: "Disabled", dot: "bg-muted-foreground", text: "text-muted-foreground" },
 };
 
 const CONNECTION_META: Record<ConnectionState, { label: string; dot: string }> = {
   connected: { label: "Live", dot: "bg-success" },
-  demo: { label: "Demo", dot: "bg-primary" },
   connecting: { label: "Connecting", dot: "bg-warning animate-pulse-dot" },
   disconnected: { label: "Offline", dot: "bg-destructive" },
 };
@@ -93,9 +91,7 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
   const [acknowledgeAlert] = useAcknowledgeAlertMutation();
   const [acknowledgeAll] = useAcknowledgeAllAlertsMutation();
 
-  const { data: servers = [] } = useGetServersQuery(undefined, {
-    skip: import.meta.env.VITE_API_URL === undefined,
-  });
+  const { data: servers = [] } = useGetServersQuery();
 
   const selectedServer = servers.find((s) => s.id === serverId) ?? servers[0];
   const statusMeta = STATUS_META[selectedServer ? shownStatus(selectedServer) : "online"];
@@ -106,7 +102,7 @@ export function Topbar({ onToggleSidebar }: TopbarProps) {
 
   const handleLogout = async () => {
     try {
-      if (import.meta.env.VITE_API_URL !== undefined) await logout(undefined).unwrap();
+      await logout(undefined).unwrap();
     } catch {
       // ignore logout errors
     }

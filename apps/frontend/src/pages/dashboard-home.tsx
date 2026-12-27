@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { Activity, Cpu, HardDrive, MemoryStick } from "lucide-react";
+import { Activity, Boxes, Cpu, HardDrive, MemoryStick, Waypoints } from "lucide-react";
+import { Link } from "react-router-dom";
 import { useAppSelector } from "@/store";
 import { useGetServersQuery } from "@/features/servers/serversApi";
 import { useGetStatsHistoryQuery } from "@/features/stats/statsApi";
@@ -19,10 +20,15 @@ import { selectAlerts } from "@/features/alerts/alertsSelectors";
 import { AlertList } from "@/components/dashboard/alert-list";
 import { ChartCard } from "@/components/dashboard/chart-card";
 import { DiskBarChart, NetworkChart, TimeSeriesChart } from "@/components/dashboard/charts";
-import { ProcessTable } from "@/components/dashboard/process-table";
-import { PortsTable } from "@/components/dashboard/ports-table";
 import { StatCard, statusFromValue } from "@/components/dashboard/stat-card";
+import { SummaryCard } from "@/components/dashboard/summary-card";
+import { byUrgency } from "@/lib/process-format";
 import { TIME_RANGES } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+/** How many the home page names. The pages behind the links show all of them. */
+const SUMMARY_APPS = 3;
+const SUMMARY_PORTS = 8;
 
 export function DashboardHome() {
   const stats = useAppSelector(selectStats);
@@ -32,23 +38,18 @@ export function DashboardHome() {
   const timeRange = useAppSelector(selectTimeRange);
   const settings = useAppSelector(selectSettings);
   const servers = useAppSelector(selectServers);
-  const apiAlerts = useAppSelector(selectAlerts);
+  const alerts = useAppSelector(selectAlerts);
 
-  const { data: apiServers = [] } = useGetServersQuery(undefined, {
-    skip: import.meta.env.VITE_API_URL === undefined,
-  });
+  const { data: apiServers = [] } = useGetServersQuery();
   const allServers = servers.length > 0 ? servers : apiServers;
 
-  const isLive = import.meta.env.VITE_API_URL !== undefined;
   useGetStatsHistoryQuery(
     { serverId: serverId!, range: timeRange },
     // The chart shows the last response, so a cached range must be fetched again.
-    { skip: !isLive || !serverId, refetchOnMountOrArgChange: true },
+    { skip: !serverId, refetchOnMountOrArgChange: true },
   );
 
-  const { data: thresholds } = useGetThresholdsQuery(undefined, {
-    skip: !isLive,
-  });
+  const { data: thresholds } = useGetThresholdsQuery();
 
   const history = useMemo(() => {
     const oldest = Date.now() - TIME_RANGES[timeRange].rangeMs;
@@ -100,15 +101,32 @@ export function DashboardHome() {
   const procStatus: "good" | "warning" | "critical" =
     stats && stats.activeProcesses === 0 ? "warning" : "good";
 
+  const apps = (stats?.processes ?? []).filter((p) => p.source === "pm2").sort(byUrgency);
+  const notOnline = apps.filter((p) => p.status !== "online");
+  const pm2Unreadable = stats?.pm2Status === "no_permission" || stats?.pm2Status === "error";
+  const ports = [...new Set((stats?.ports ?? []).map((p) => p.localPort))].sort((a, b) => a - b);
+
   return (
     <div className={settings.compactMode ? "space-y-3" : "space-y-6"}>
       <div className="flex flex-col gap-1">
         <h1 className="text-xl font-semibold text-foreground">Overview</h1>
         <p className="text-sm text-muted-foreground">
-          Real-time metrics for{" "}
-          <span className="font-medium text-foreground">
-            {allServers.find((s) => s.id === serverId)?.name}
-          </span>
+          {!loading && allServers.length === 0 ? (
+            <>
+              No servers yet.{" "}
+              <Link to="/api-keys" className="font-medium text-foreground underline">
+                Create an API key
+              </Link>{" "}
+              to add the first one.
+            </>
+          ) : (
+            <>
+              Real-time metrics for{" "}
+              <span className="font-medium text-foreground">
+                {allServers.find((s) => s.id === serverId)?.name}
+              </span>
+            </>
+          )}
         </p>
       </div>
 
@@ -192,18 +210,48 @@ export function DashboardHome() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <div className="xl:col-span-2">
-          <ProcessTable
-            processes={stats?.processes ?? []}
+        <div className="flex flex-col gap-4">
+          <SummaryCard
+            title="PM2 Apps"
+            to="/pm2"
+            icon={Boxes}
             loading={loading}
-            hasServer={allServers.length > 0}
-            compactMode={settings.compactMode}
-          />
+            value={
+              apps.length > 0
+                ? `${apps.length - notOnline.length} of ${apps.length} online`
+                : pm2Unreadable
+                  ? "Unknown"
+                  : "None"
+            }
+          >
+            {pm2Unreadable && <p>The agent could not read PM2</p>}
+            {notOnline.slice(0, SUMMARY_APPS).map((app) => (
+              <p
+                key={app.id}
+                className={cn("truncate", app.status === "errored" && "text-destructive")}
+              >
+                {app.name} is {app.status}
+              </p>
+            ))}
+            {notOnline.length > SUMMARY_APPS && <p>and {notOnline.length - SUMMARY_APPS} more</p>}
+          </SummaryCard>
+          <SummaryCard
+            title="Ports"
+            to="/ports"
+            icon={Waypoints}
+            loading={loading}
+            value={`${ports.length} open`}
+          >
+            <p>
+              {ports.slice(0, SUMMARY_PORTS).join(", ")}
+              {ports.length > SUMMARY_PORTS && ` and ${ports.length - SUMMARY_PORTS} more`}
+            </p>
+          </SummaryCard>
         </div>
-        <AlertList alerts={isLive ? apiAlerts : (stats?.alerts ?? [])} loading={loading} />
+        <div className="xl:col-span-2">
+          <AlertList alerts={alerts} loading={loading} />
+        </div>
       </div>
-
-      <PortsTable ports={stats?.ports ?? []} loading={loading} compactMode={settings.compactMode} />
     </div>
   );
 }
