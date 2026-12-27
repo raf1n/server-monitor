@@ -39,3 +39,29 @@ it("drops a report the backend refuses, and still sends the ones behind it", asy
 
   expect(received).toEqual([2]);
 });
+
+it("still has its unsent reports after a restart", async () => {
+  const received: number[] = [];
+  let down = true;
+  server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      res.statusCode = down ? 500 : 202;
+      if (!down) received.push(JSON.parse(body).cpu);
+      res.end("{}");
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  const { Sender } = await import("./sender");
+  const start = () => new Sender(`http://localhost:${port}`, "key", 1, 1);
+
+  await expect(start().send(report(3))).rejects.toThrow("500");
+  down = false;
+  const restarted = start();
+  await vi.waitFor(async () => {
+    await restarted.flushBuffer();
+    expect(received).toEqual([3]);
+  });
+});

@@ -45,6 +45,7 @@ pnpm docker:prod:rebuild
 ## Critical facts
 
 - **Tests**: `pnpm test` runs Jest in the backend and Vitest in the frontend. Specs sit next to the code as `*.spec.ts`. The agent uses Vitest.
+- **Report path**: `scripts/report-test.mjs` (run by `scripts/smoke-test.sh`) sends reports to a real backend and checks what is saved, shown live and alerted. It knows nothing about the queue or Pub/Sub, so it must keep passing unchanged when those change.
 - **CI**: `.github/workflows/ci.yml` builds, typechecks, lints and tests every pull request, then boots the backend against TimescaleDB and Redis.
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.

@@ -105,6 +105,7 @@ curl -sf -X POST "$BASE/api/auth/logout" -H "Cookie: token=$PHONE" >/dev/null ||
 [[ "$(as "$TABLET")" == 401 ]] || fail "other session still works after a password change"
 [[ "$(as "$TOKEN")" == 200 ]] || fail "password change ended its own session"
 [[ "$(change_password 'Smoke-test-1!' 'Smoke-test-2!')" == 200 ]] || fail "second password change"
+BASE="$BASE" TOKEN="$TOKEN" node "$(dirname "$0")/report-test.mjs" || fail "reports"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then
