@@ -2,18 +2,10 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-jwt';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { UserEntity, UserRole } from '../database/entities/user.entity';
 import { Request } from 'express';
+import { SessionsService, SessionUser, TokenPayload } from './sessions.service';
 
-interface JwtPayload {
-  sub: string;
-  username: string;
-  role: UserRole;
-}
-
-function extractJwtFromRequest(req: Request): string | null {
+export function extractJwtFromRequest(req: Request): string | null {
   // Priority 1: httpOnly cookie (primary auth mechanism)
   if (req.cookies?.token) {
     return req.cookies.token;
@@ -29,8 +21,7 @@ function extractJwtFromRequest(req: Request): string | null {
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
-    @InjectRepository(UserEntity)
-    private readonly userRepo: Repository<UserEntity>,
+    private readonly sessions: SessionsService,
     configService: ConfigService,
   ) {
     const jwtSecret = configService.get<string>('JWT_SECRET');
@@ -45,16 +36,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(
-    payload: JwtPayload,
-  ): Promise<{ userId: string; username: string; role: UserRole }> {
-    const user = await this.userRepo.findOne({
-      where: { id: payload.sub },
-      select: ['id', 'username', 'role'],
-    });
-    if (!user) {
-      throw new UnauthorizedException('User no longer exists');
-    }
-    return { userId: user.id, username: user.username, role: user.role };
+  async validate(payload: TokenPayload): Promise<SessionUser> {
+    const user = await this.sessions.find(payload);
+    if (!user) throw new UnauthorizedException('Session has ended');
+    return user;
   }
 }

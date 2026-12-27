@@ -62,6 +62,8 @@ sudo docker compose logs -f backend      # or: web, postgres, redis
 sudo docker compose exec -T postgres pg_dump -U postgres server_monitor | gzip > backup.sql.gz
 ```
 
+Docker keeps at most 30 MB of logs for each container.
+
 Keep a copy of `.env` with the backup: it holds the database password.
 
 ## How it fits together

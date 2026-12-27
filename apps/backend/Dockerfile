@@ -18,5 +18,7 @@ COPY --from=builder /app/apps/backend/dist ./dist
 COPY --from=builder /app/packages/shared/dist ./node_modules/@server-monitor/shared/dist
 COPY --from=builder /app/apps/agent/dist ./agent-dist
 ENV AGENT_DIST_DIR=/app/agent-dist
+# The image has this user. Nothing in the app needs root.
+USER node
 EXPOSE 3300
 CMD ["node", "dist/main"]

@@ -1,7 +1,9 @@
 import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'node:crypto';
 import { UsersService } from '../users/users.service';
+import { SessionsService, TokenPayload } from './sessions.service';
 
 @Injectable()
 export class AuthService {
@@ -10,6 +12,7 @@ export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly usersService: UsersService,
+    private readonly sessions: SessionsService,
   ) {}
 
   async login(username: string, password: string): Promise<{ accessToken: string }> {
@@ -23,14 +26,23 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const payload = {
-      sub: user.id,
-      username: user.username,
-      email: user.email || null,
-      role: user.role,
-    };
+    const payload: TokenPayload = { sub: user.id, jti: randomUUID() };
+    await this.sessions.open(user.id, payload.jti!);
     return {
       accessToken: this.jwtService.sign(payload),
     };
+  }
+
+  /** Ends the session of a token. Returns its ID, or null when the token is not valid. */
+  async logout(token: string): Promise<string | null> {
+    let payload: TokenPayload;
+    try {
+      payload = this.jwtService.verify<TokenPayload>(token, { algorithms: ['HS256'] });
+    } catch {
+      return null;
+    }
+    if (!payload.jti) return null;
+    await this.sessions.end(payload.sub, payload.jti);
+    return payload.jti;
   }
 }

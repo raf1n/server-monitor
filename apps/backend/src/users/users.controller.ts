@@ -15,6 +15,8 @@ import { ConfigService } from '@nestjs/config';
 import { Public } from '../auth/public.decorator';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { SessionsService, SessionUser } from '../auth/sessions.service';
+import { StatsGateway } from '../websocket/stats.gateway';
 import { UsersService } from './users.service';
 import { RegisterUserDto, UpdateProfileDto } from '../dtos/users.dto';
 
@@ -25,6 +27,8 @@ export class UsersController {
   constructor(
     private readonly users: UsersService,
     private readonly configService: ConfigService,
+    private readonly sessions: SessionsService,
+    private readonly gateway: StatsGateway,
   ) {}
 
   @Public()
@@ -61,9 +65,13 @@ export class UsersController {
   }
 
   @Patch('me')
-  async updateProfile(@Req() req: any, @Body() body: UpdateProfileDto) {
-    const user = await this.users.updateProfile(req.user?.userId, body);
-
+  async updateProfile(@Req() req: { user: SessionUser }, @Body() body: UpdateProfileDto) {
+    const { userId, sessionId } = req.user;
+    const user = await this.users.updateProfile(userId, body);
+    if (body.newPassword) {
+      await this.sessions.endOthers(userId, sessionId);
+      this.gateway.closeOtherSessions(userId, sessionId);
+    }
     return user;
   }
 }

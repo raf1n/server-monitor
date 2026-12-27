@@ -50,6 +50,8 @@ pnpm docker:prod:rebuild
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
 - **Redis must be running** even in dev — rate limiting (`@nestjs/throttler`) uses Redis storage.
 - **Origin check**: `common/request-origin.ts` refuses changes and WebSocket connections from other sites, and only JSON bodies are read. The login cookie reaches every port of the host name, so it is not proof on its own.
+- **Sessions**: a login token only counts while its session is in Redis under `sessions:<userId>` (`auth/sessions.service.ts`). Logout and password changes remove it there and close its WebSocket, so check every token with `SessionsService.find()`, never with the signature alone.
+- **Page security headers** are in `apps/frontend/Caddyfile`. A new outside font, script or API must be allowed in its `Content-Security-Policy`.
 - **Logs**: the answer to `/ingest` lists the logs an admin has open, and the agent sends them to `/ingest/logs`. This is the only thing an agent accepts from the dashboard: keep it to reading apps that it reports itself. Logs need `--allow-logs` and a key for that one server, and stay in memory (`logs.service.ts`): never put them in Redis or the database.
 - **API keys** need a server ID. `ingest-quota.service.ts` limits the MB per hour for each key and server.
 - **Ingest endpoint is outside `/api` prefix**: `POST /ingest` (not `/api/ingest`). Same for `/health`, `/agent.js`, `/install.sh`.
