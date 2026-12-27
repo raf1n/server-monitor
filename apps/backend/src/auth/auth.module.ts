@@ -2,12 +2,13 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { UsersModule } from '../users/users.module';
-import { UserEntity } from '../database/entities/user.entity';
+import { WebsocketModule } from '../websocket/websocket.module';
+import { SESSION_SECONDS } from './sessions.service';
+import { SessionsModule } from './sessions.module';
 
 @Module({
   imports: [
@@ -21,12 +22,13 @@ import { UserEntity } from '../database/entities/user.entity';
         }
         return {
           secret: jwtSecret,
-          signOptions: { expiresIn: '24h', algorithm: 'HS256' },
+          signOptions: { expiresIn: SESSION_SECONDS, algorithm: 'HS256' },
         };
       },
     }),
     UsersModule,
-    TypeOrmModule.forFeature([UserEntity]),
+    SessionsModule,
+    WebsocketModule,
   ],
   providers: [AuthService, JwtStrategy],
   controllers: [AuthController],

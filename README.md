@@ -256,7 +256,7 @@ Email also needs a mail server, which is set only in `.env`:
 - First admin user is auto-created from `ADMIN_PASSWORD` on first boot
 - Open registration is disabled by default (`ALLOW_REGISTRATION=false`)
 - Admins can create viewer accounts via `POST /api/users/create`
-- JWT tokens expire after 24 hours
+- A login lasts 24 hours. Logging out ends it at once, and changing the password also logs out all other devices
 
 ### Logs
 

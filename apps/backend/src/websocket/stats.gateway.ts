@@ -13,13 +13,8 @@ import * as jwt from 'jsonwebtoken';
 import { REDIS_SUBSCRIBER } from '../redis/redis.module';
 import { WsThrottle, WsThrottlerGuard } from './ws-throttler.guard';
 import type Redis from 'ioredis';
+import { SessionsService, TokenPayload } from '../auth/sessions.service';
 import { isAllowedOrigin } from '../common/request-origin';
-
-interface JwtPayload {
-  sub: string;
-  username: string;
-  role: string;
-}
 
 @WebSocketGateway({
   transports: ['websocket'],
@@ -35,6 +30,7 @@ export class StatsGateway
   constructor(
     @Inject(REDIS_SUBSCRIBER) private readonly redisSub: Redis,
     private readonly configService: ConfigService,
+    private readonly sessions: SessionsService,
   ) {}
 
   afterInit(server: Server) {
@@ -46,6 +42,16 @@ export class StatsGateway
     if ((server as any).engine?.opts) {
       (server as any).engine.opts.cors = cors;
     }
+
+    server.use((client, next) => {
+      this.authorize(client).then(
+        () => next(),
+        (e: Error) => {
+          this.logger.warn(`Connection refused: ${e.message}`);
+          next(new Error('Unauthorized'));
+        },
+      );
+    });
   }
 
   private setupRedisSubscription() {
@@ -108,46 +114,33 @@ export class StatsGateway
     this.server.to(`server:${serverId}`).emit('alert', { ...alert, serverId });
   }
 
-  handleConnection(client: Socket) {
+  /** Runs before a connection is accepted, so nobody can subscribe without a session. */
+  async authorize(client: Socket): Promise<void> {
+    const { headers } = client.handshake;
     const dashboard = this.configService.get<string>('CORS_ORIGIN', 'http://localhost:5173');
-    if (!isAllowedOrigin(client.handshake.headers, dashboard)) {
-      this.logger.warn(`Client ${client.id} disconnected — opened by another site`);
-      client.disconnect();
-      return;
-    }
+    if (!isAllowedOrigin(headers, dashboard)) throw new Error('opened by another site');
 
-    // Extract JWT from httpOnly cookie only
-    let token: string | undefined;
+    const cookie = headers.cookie?.match(/(?:^|;\s*)token=([^;]*)/);
+    if (!cookie) throw new Error('no token');
 
-    const cookieHeader = client.handshake.headers.cookie;
-    if (cookieHeader) {
-      const match = cookieHeader.match(/(?:^|;\s*)token=([^;]*)/);
-      if (match) token = decodeURIComponent(match[1]);
-    }
+    const secret = this.configService.getOrThrow<string>('JWT_SECRET');
+    const payload = jwt.verify(decodeURIComponent(cookie[1]), secret, { algorithms: ['HS256'] });
+    const user = await this.sessions.find(payload as TokenPayload);
+    if (!user) throw new Error('session has ended');
 
-    if (!token) {
-      this.logger.warn(`Client ${client.id} disconnected — no token`);
-      client.disconnect();
-      return;
-    }
-    const jwtSecret = this.configService.get<string>('JWT_SECRET');
-    if (!jwtSecret) {
-      this.logger.error(`Client ${client.id} disconnected — JWT_SECRET not set`);
-      client.disconnect();
-      return;
-    }
-    try {
-      const payload = jwt.verify(token, jwtSecret) as JwtPayload;
-      client.data.user = {
-        userId: payload.sub,
-        username: payload.username,
-        role: payload.role,
-      };
-    } catch {
-      this.logger.warn(`Client ${client.id} disconnected — invalid token`);
-      client.disconnect();
-      return;
-    }
+    client.data.user = user;
+    await client.join([`session:${user.sessionId}`, `user:${user.userId}`]);
+  }
+
+  closeSession(sessionId: string): void {
+    this.server.in(`session:${sessionId}`).disconnectSockets(true);
+  }
+
+  closeOtherSessions(userId: string, sessionId: string): void {
+    this.server.in(`user:${userId}`).except(`session:${sessionId}`).disconnectSockets(true);
+  }
+
+  handleConnection(client: Socket) {
     this.logger.log(`Client connected: ${client.id}`);
   }
 

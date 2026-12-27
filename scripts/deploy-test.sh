@@ -15,6 +15,7 @@ env_value() { sudo sed -n "s/^$1='\(.*\)'/\1/p" .env; }
 check_site() { # base URL
   local get=(curl -fsSk --resolve "$DOMAIN:443:127.0.0.1" --resolve "$DOMAIN:80:127.0.0.1")
   grep -q '<div id="root">' <<<"$("${get[@]}" "$1/")" || fail "dashboard page"
+  grep -qi "^content-security-policy: default-src 'self'" <<<"$("${get[@]}" -I "$1/")" || fail "security headers"
   grep -q '<div id="root">' <<<"$("${get[@]}" "$1/servers")" || fail "page address inside the dashboard"
   grep -q '"status":"ok"' <<<"$("${get[@]}" "$1/health")" || fail "health"
   grep -q "https://$DOMAIN" <<<"$("${get[@]}" "$1/install.sh")" || fail "agent installer"
@@ -33,6 +34,7 @@ deploy --domain "$DOMAIN"
 said "Password:"
 check_site "https://$DOMAIN"
 [[ "$(sudo stat -c %a .env)" == 600 ]] || fail ".env is readable by others"
+[[ "$(sudo docker compose exec -T backend id -u)" != 0 ]] || fail "backend runs as root"
 
 step "Update keeps settings and data"
 before="$(sudo cat .env | sort)"

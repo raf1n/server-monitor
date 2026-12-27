@@ -89,6 +89,22 @@ for _ in $(seq 10); do
 done
 [[ "$(status -X DELETE "$BASE/api/servers/key-a")" == 204 ]] || fail "delete a server with a key"
 [[ "$(report_as key-a)" == 401 ]] || fail "key of a deleted server"
+
+# Sessions end at once on logout and password change. Three logins in total: the limit is 5 a minute.
+login() { curl -sf -o /dev/null -c - -X POST "$BASE/api/auth/login" -H 'Content-Type: application/json' \
+  -d "{\"username\":\"admin\",\"password\":\"$ADMIN_PASSWORD\"}" | awk '$6 == "token" { print $7 }'; }
+as() { curl -s -o /dev/null -w '%{http_code}' -H "Cookie: token=$1" "$BASE/api/users/me"; }
+change_password() { status -X PATCH "$BASE/api/users/me" -H 'Content-Type: application/json' -d "{\"currentPassword\":\"$1\",\"newPassword\":\"$2\"}"; }
+PHONE="$(login)"
+TABLET="$(login)"
+[[ "$(as "$PHONE")" == 200 && "$(as "$TABLET")" == 200 ]] || fail "several sessions"
+curl -sf -X POST "$BASE/api/auth/logout" -H "Cookie: token=$PHONE" >/dev/null || fail "logout"
+[[ "$(as "$PHONE")" == 401 ]] || fail "session still works after logout"
+[[ "$(as "$TABLET")" == 200 ]] || fail "logout ended another session"
+[[ "$(change_password "$ADMIN_PASSWORD" 'Smoke-test-1!')" == 200 ]] || fail "password change"
+[[ "$(as "$TABLET")" == 401 ]] || fail "other session still works after a password change"
+[[ "$(as "$TOKEN")" == 200 ]] || fail "password change ended its own session"
+[[ "$(change_password 'Smoke-test-1!' 'Smoke-test-2!')" == 200 ]] || fail "second password change"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then

@@ -67,6 +67,7 @@ services:
         VITE_ENV: development
     environment:
       SITE_ADDRESS: ":5173"
+      CSP_CONNECT: "http://localhost:3300 ws://localhost:3300"
     depends_on:
       - backend
     ports:

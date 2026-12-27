@@ -39,7 +39,12 @@ export function ProfilePage() {
       }).unwrap();
       setCurrentPassword("");
       setNewPassword("");
-      setMessage({ type: "success", text: "Profile updated" });
+      setMessage({
+        type: "success",
+        text: newPassword
+          ? "Password changed. Your other devices have been logged out."
+          : "Profile updated",
+      });
     } catch (err) {
       setMessage({ type: "error", text: errorText(err) });
     }
