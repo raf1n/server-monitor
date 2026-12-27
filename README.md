@@ -258,6 +258,16 @@ Email also needs a mail server, which is set only in `.env`:
 - Admins can create viewer accounts via `POST /api/users/create`
 - JWT tokens expire after 24 hours
 
+### Logs
+
+Admins can read the last lines of PM2 apps and Docker containers from the **Processes** and **Containers** pages. This is off until you allow it on a server:
+
+```bash
+curl -fsSL https://your-domain/install.sh | bash -s -- --allow-logs
+```
+
+The server needs an API key with its own server ID. The agent hides common kinds of passwords and keys, the backend never saves logs, and it notes who opened which log. See the [agent's README](apps/agent/README.md#logs).
+
 ### Agent API Keys
 
 Two authentication methods for agents:
@@ -306,6 +316,7 @@ Thresholds are served to the dashboard via `GET /alerts/thresholds` for real-tim
 | `GET`   | `/servers/:id/metrics`        | Historical metric points (interval-aware sampling) |
 | `GET`   | `/servers/:id/metrics/latest` | Latest raw snapshot (full ServerStats)             |
 | `GET`   | `/servers/:id/processes`      | Latest process snapshot                            |
+| `POST`  | `/servers/:id/logs`           | Last lines of an app's log (admin)                 |
 | `GET`   | `/servers/:id/containers`     | Latest container stats snapshot                    |
 | `GET`   | `/alerts`                     | List alerts (filterable)                           |
 | `PATCH` | `/alerts/:id/acknowledge`     | Acknowledge an alert                               |

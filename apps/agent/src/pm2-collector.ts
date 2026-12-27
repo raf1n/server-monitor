@@ -10,12 +10,18 @@ import { statusFromError } from "./source-status";
 const execFileAsync = promisify(execFile);
 const TIMEOUT_MS = 3000;
 
-interface Pm2Proc {
+export interface Pm2Proc {
   name?: string;
   pm_id?: number;
   pid?: number;
   monit?: { cpu?: number; memory?: number };
-  pm2_env?: { status?: string; pm_uptime?: number; restart_time?: number };
+  pm2_env?: {
+    status?: string;
+    pm_uptime?: number;
+    restart_time?: number;
+    pm_out_log_path?: string;
+    pm_err_log_path?: string;
+  };
 }
 
 const STATUS_MAP: Record<string, ProcessInfo["status"]> = {
@@ -91,7 +97,7 @@ async function isInContainer(pid: string): Promise<boolean> {
 }
 
 /** PM2 data directories on this machine: our own, then those of other users. */
-async function findPm2Homes(): Promise<Map<string, string>> {
+export async function findPm2Homes(): Promise<Map<string, string>> {
   const homes = new Map([[process.env.PM2_HOME || path.join(os.homedir(), ".pm2"), ""]]);
   try {
     const { stdout } = await execFileAsync("ps", ["-eo", "pid=,user=,args="], {
@@ -144,5 +150,8 @@ export async function collectPm2(
     }),
   );
   const order: SourceStatus[] = ["no_permission", "error", "ok"];
-  return { processes, status: order.find((s) => found.has(s)) ?? "not_running" };
+  return {
+    processes,
+    status: order.find((s) => found.has(s)) ?? "not_running",
+  };
 }

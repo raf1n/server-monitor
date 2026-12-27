@@ -30,37 +30,48 @@ const NO_USAGE: Usage = {
 /** Last known usage per container, used when a running container is slow to answer. */
 let lastUsage = new Map<string, Usage>();
 
-function defaultSockets(): string[] {
+export function defaultSockets(): string[] {
   const host = process.env.DOCKER_HOST;
   if (host?.startsWith("unix://")) return [host.slice("unix://".length)];
   // The second path is Docker's rootless mode.
   return ["/var/run/docker.sock", `/run/user/${process.getuid?.()}/docker.sock`];
 }
 
-function get(socketPath: string, path: string): Promise<any> {
+/** Reads at most `maxBytes`, and leaves the rest. */
+export function getRaw(socketPath: string, path: string, maxBytes = Infinity): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const req = http.get(
-      { socketPath, path, agent: false, signal: AbortSignal.timeout(TIMEOUT_MS) },
+      {
+        socketPath,
+        path,
+        agent: false,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
       (res) => {
-        let body = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk) => (body += chunk));
-        res.on("error", reject);
-        res.on("end", () => {
-          if (res.statusCode !== 200) {
-            reject(new Error(`Docker answered ${res.statusCode}`));
-            return;
-          }
-          try {
-            resolve(JSON.parse(body));
-          } catch (err) {
-            reject(err);
+        const chunks: Buffer[] = [];
+        let size = 0;
+        const finish = () => {
+          if (res.statusCode === 200) resolve(Buffer.concat(chunks));
+          else reject(new Error(`Docker answered ${res.statusCode}`));
+        };
+        res.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          size += chunk.length;
+          if (size >= maxBytes) {
+            finish();
+            res.destroy();
           }
         });
+        res.on("error", reject);
+        res.on("end", finish);
       },
     );
     req.on("error", reject);
   });
+}
+
+export async function get(socketPath: string, path: string): Promise<any> {
+  return JSON.parse((await getRaw(socketPath, path)).toString());
 }
 
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -84,8 +95,7 @@ function toUsage(s: any): Usage {
     blocks.reduce((sum, b) => (b.op?.toLowerCase() === op ? sum + b.value : sum), 0);
 
   return {
-    cpuPercent:
-      cpuDelta > 0 && systemDelta > 0 ? round((cpuDelta / systemDelta) * cpus * 100) : 0,
+    cpuPercent: cpuDelta > 0 && systemDelta > 0 ? round((cpuDelta / systemDelta) * cpus * 100) : 0,
     memoryUsage,
     memoryLimit,
     memoryPercent: memoryLimit > 0 ? round((memoryUsage / memoryLimit) * 100) : 0,

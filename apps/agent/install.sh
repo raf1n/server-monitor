@@ -16,6 +16,8 @@ API_URL="${API_URL:-}"
 SERVER_ID="${SERVER_ID:-}"
 INTERVAL_MS="${INTERVAL_MS:-}"
 AGENT_URL="${AGENT_URL:-}"
+# Only from the option or the saved settings, never from a variable that happens to be set.
+ALLOW_LOGS=""
 RUN_USER=""
 UNINSTALL=false
 INTERACTIVE=true
@@ -34,6 +36,8 @@ Usage: bash install.sh --api-key KEY [options]
   --interval MS       Time between reports (default: 10000)
   --user NAME         With sudo only: the user to run as (default: the one running PM2)
   --monitor-all-pm2   Same as --user root: sees every user's PM2 apps
+  --allow-logs        Let dashboard admins read the logs of PM2 apps and containers
+  --no-logs           Turn that off again (default)
   --non-interactive   Never ask for the API key
   --uninstall         Remove the agent
 
@@ -46,6 +50,8 @@ parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --monitor-all-pm2) RUN_USER=root; shift; continue ;;
+      --allow-logs)      ALLOW_LOGS=true; shift; continue ;;
+      --no-logs)         ALLOW_LOGS=false; shift; continue ;;
       --non-interactive) INTERACTIVE=false; shift; continue ;;
       --uninstall)       UNINSTALL=true; shift; continue ;;
       --help|-h)         usage ;;
@@ -171,6 +177,8 @@ load_settings() {
   API_URL="${API_URL:-$(saved API_URL)}"
   SERVER_ID="${SERVER_ID:-$(saved SERVER_ID)}"
   INTERVAL_MS="${INTERVAL_MS:-$(saved INTERVAL_MS)}"
+  ALLOW_LOGS="${ALLOW_LOGS:-$(saved ALLOW_LOGS)}"
+  if [[ "${ALLOW_LOGS}" != true ]]; then ALLOW_LOGS=false; fi
 
   # The backend fills in its own address when it serves this script.
   [[ -n "${API_URL}" || "${from}" == __* ]] || API_URL="${from}"
@@ -206,6 +214,7 @@ SERVER_ID='${SERVER_ID}'
 API_URL='${API_URL}'
 API_KEY='${API_KEY}'
 INTERVAL_MS='${INTERVAL_MS}'
+ALLOW_LOGS='${ALLOW_LOGS}'
 EOF
   if is_root; then chown -R "${RUN_USER}:" "${DIR}"; fi
 }
@@ -229,7 +238,7 @@ EOF
 }
 
 # Without this, variables from the user's shell would win over agent.env.
-clean_env() { env -u API_KEY -u API_URL -u SERVER_ID -u INTERVAL_MS "$@"; }
+clean_env() { env -u API_KEY -u API_URL -u SERVER_ID -u INTERVAL_MS -u ALLOW_LOGS "$@"; }
 
 check_failed() { fatal "The agent was not started. Fix the problem above, then run this again."; }
 

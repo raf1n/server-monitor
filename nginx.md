@@ -41,7 +41,7 @@ server {
     }
 
     # Public endpoints (no /api/ prefix — excluded in backend)
-    location ~ ^/(ingest|health|agent\.js|install\.sh|agent-info)$ {
+    location ~ ^/(ingest|ingest/logs|health|agent\.js|install\.sh|agent-info)$ {
         proxy_pass http://localhost:3300;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
@@ -107,7 +107,7 @@ server {
     }
 
     # Public endpoints (no /api/ prefix — excluded in backend)
-    location ~ ^/(ingest|health|agent\.js|install\.sh|agent-info)$ {
+    location ~ ^/(ingest|ingest/logs|health|agent\.js|install\.sh|agent-info)$ {
         proxy_pass http://localhost:3300;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

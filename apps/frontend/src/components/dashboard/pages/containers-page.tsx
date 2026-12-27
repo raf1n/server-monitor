@@ -13,6 +13,7 @@ import { useAppSelector } from "@/store";
 import { selectSelectedId } from "@/features/servers/serversSelectors";
 import { selectSettings } from "@/features/settings/settingsSelectors";
 import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { LogsButton } from "@/components/dashboard/log-viewer";
 import { SourceNotice } from "@/components/dashboard/source-notice";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -170,6 +171,9 @@ function ContainerCard({
         {container.composeProject && (
           <span>Project: {container.composeProject}</span>
         )}
+        <span className="ml-auto">
+          <LogsButton source="docker" id={container.id} name={container.name} />
+        </span>
       </div>
     </Card>
   );

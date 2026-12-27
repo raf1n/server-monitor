@@ -114,3 +114,23 @@ export interface ServerStats {
   history: MetricPoint[];
   alerts: AlertEvent[];
 }
+
+/** An app whose log an admin is looking at. `id` is the one from the server's reports. */
+export interface LogRequest {
+  source: "pm2" | "docker";
+  id: string;
+}
+
+export interface LogLine {
+  stream: "out" | "err";
+  text: string;
+}
+
+export interface LogReply extends LogRequest {
+  /**
+   * `not_allowed`: the agent was installed without --allow-logs.
+   * `shared_key`: set by the backend, because only a key for this one server may send logs.
+   */
+  status: "ok" | "not_allowed" | "not_found" | "error" | "shared_key";
+  lines: LogLine[];
+}

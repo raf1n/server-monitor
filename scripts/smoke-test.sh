@@ -64,6 +64,16 @@ KEY="$(curl -sf -X POST "$BASE/api/api-keys" -H "Cookie: token=$TOKEN" -H 'Conte
   -d '{"serverId":"key-a"}' | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
 report_as() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/ingest" -H "x-api-key: $KEY" -H 'Content-Type: application/json' -d "{\"serverId\":\"$1\"}"; }
 [[ "$(report_as key-a)" == 202 ]] || fail "report with a server's own key"
+
+view_log() { curl -sf -X POST "$BASE/api/servers/$1/logs" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' -d '{"source":"pm2","id":"pm2-shop-0"}'; }
+send_log() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/ingest/logs" -H "x-api-key: $1" -H 'Content-Type: application/json' \
+  -d '{"serverId":"key-a","source":"pm2","id":"pm2-shop-0","status":"ok","lines":[{"stream":"out","text":"hello log"}]}'; }
+view_log key-a | grep -q '"reply":null' || fail "a log before the agent answered"
+[[ "$(send_log "$AGENT_API_KEY")" == 403 ]] || fail "log sent with the master key"
+[[ "$(send_log "$KEY")" == 202 ]] || fail "log sent with the server's own key"
+view_log key-a | grep -q 'hello log' || fail "the log was not passed on"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/servers/key-a/logs" -H 'Content-Type: application/json' -d '{"source":"pm2","id":"x"}')" == 401 ]] || fail "log without login"
+
 [[ "$(report_as smoke)" == 401 ]] || fail "report with another server's key"
 
 [[ "$(status -X PATCH "$BASE/api/servers/smoke" -H 'Content-Type: application/json' -d '{"label":"Shop","disabled":true}')" == 200 ]] || fail "label and disable"
