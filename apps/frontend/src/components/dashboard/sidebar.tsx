@@ -5,6 +5,7 @@ import { selectUnacknowledgedCount } from "@/features/alerts/alertsSelectors";
 import {
   Activity,
   AlertTriangle,
+  Boxes,
   ChevronLeft,
   ChevronRight,
   Container,
@@ -32,8 +33,9 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { to: "/servers", label: "Servers", icon: Server },
-  { to: "/processes", label: "Processes", icon: Workflow },
+  { to: "/pm2", label: "PM2 Apps", icon: Boxes },
   { to: "/containers", label: "Containers", icon: Container },
+  { to: "/processes", label: "Processes", icon: Workflow },
   { to: "/ports", label: "Ports", icon: Waypoints },
   { to: "/websites", label: "Websites", icon: Globe },
   { to: "/alerts", label: "Alerts", icon: AlertTriangle },

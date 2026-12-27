@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, Loader2, Search, Workflow } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { cpuColor, formatMemory, formatUptime } from "@/lib/process-format";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -60,29 +61,6 @@ const SOURCE_BADGE: Record<string, { label: string; className: string }> = {
     className: "bg-secondary text-secondary-foreground border-border",
   },
 };
-
-function formatUptime(seconds: number): string {
-  if (seconds === 0) return "-";
-  const days = Math.floor(seconds / 86400);
-  const hours = Math.floor((seconds % 86400) / 3600);
-  const mins = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${mins}m`;
-  return `${mins}m`;
-}
-
-function formatMemory(bytes: number): string {
-  if (bytes === 0) return "-";
-  const mb = bytes / (1024 * 1024);
-  if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-  return `${mb.toFixed(0)} MB`;
-}
-
-function cpuColor(cpu: number): string {
-  if (cpu >= 70) return "text-destructive";
-  if (cpu >= 40) return "text-warning";
-  return "text-foreground";
-}
 
 export function ProcessTable({
   processes,
