@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -68,6 +69,7 @@ export function ApiKeysPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const [newKeyLabel, setNewKeyLabel] = useState("");
   const [newKeyServerId, setNewKeyServerId] = useState("");
+  const [allowLogs, setAllowLogs] = useState(false);
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [command, setCommand] = useState("");
   const [createError, setCreateError] = useState("");
@@ -87,10 +89,12 @@ export function ApiKeysPage() {
           import.meta.env.VITE_API_URL || window.location.origin,
           result.key,
           serverId,
+          allowLogs,
         ),
       );
       setNewKeyLabel("");
       setNewKeyServerId("");
+      setAllowLogs(false);
     } catch (err) {
       const message = (err as { data?: { message?: string | string[] } }).data?.message;
       setCreateError([message ?? "Could not create the key"].flat().join(". "));
@@ -308,6 +312,21 @@ export function ApiKeysPage() {
                     For a server that already reports, use the ID shown on the Servers page. For a
                     new one, choose any name. Letters, numbers, dots, dashes and underscores.
                   </p>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <Label htmlFor="key-logs">Allow reading logs</Label>
+                    <p id="key-logs-help" className="text-xs text-muted-foreground">
+                      Admins can read the logs of this server&apos;s PM2 apps and containers, which
+                      can hold private data. This only changes the install command.
+                    </p>
+                  </div>
+                  <Switch
+                    id="key-logs"
+                    aria-describedby="key-logs-help"
+                    checked={allowLogs}
+                    onCheckedChange={setAllowLogs}
+                  />
                 </div>
               </div>
               {createError && (
