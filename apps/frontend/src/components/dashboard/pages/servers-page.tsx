@@ -30,13 +30,6 @@ const STATUS_STYLES: Record<
     bg: "bg-destructive/10",
     border: "border-destructive/30",
   },
-  degraded: {
-    label: "Degraded",
-    dot: "bg-warning",
-    text: "text-warning",
-    bg: "bg-warning/10",
-    border: "border-warning/30",
-  },
   disabled: {
     label: "Disabled",
     dot: "bg-muted-foreground",
@@ -107,14 +100,11 @@ export function ServersPage() {
   const isAdmin = useAppSelector(selectUser)?.role === "admin";
   const cachedServers = useAppSelector(selectServers);
 
-  const { data: apiServers = [] } = useGetServersQuery(undefined, {
-    skip: import.meta.env.VITE_API_URL === undefined,
-  });
+  const { data: apiServers = [] } = useGetServersQuery();
 
   const servers = cachedServers.length > 0 ? cachedServers : apiServers;
 
   const onlineCount = servers.filter((s) => shownStatus(s) === "online").length;
-  const degradedCount = servers.filter((s) => shownStatus(s) === "degraded").length;
   const offlineCount = servers.filter((s) => shownStatus(s) === "offline").length;
 
   return (
@@ -126,7 +116,7 @@ export function ServersPage() {
           infrastructure
         </p>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Card className="flex items-center gap-3 border-border p-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10">
             <Monitor className="h-5 w-5 text-success" />
@@ -134,15 +124,6 @@ export function ServersPage() {
           <div>
             <p className="text-2xl font-semibold text-foreground">{onlineCount}</p>
             <p className="text-xs text-muted-foreground">Online</p>
-          </div>
-        </Card>
-        <Card className="flex items-center gap-3 border-border p-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/10">
-            <Monitor className="h-5 w-5 text-warning" />
-          </div>
-          <div>
-            <p className="text-2xl font-semibold text-foreground">{degradedCount}</p>
-            <p className="text-xs text-muted-foreground">Degraded</p>
           </div>
         </Card>
         <Card className="flex items-center gap-3 border-border p-4">

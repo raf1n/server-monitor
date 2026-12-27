@@ -83,7 +83,7 @@ export function AlertList({ alerts, loading = false }: AlertListProps) {
           <p className="text-xs text-muted-foreground/70">No recent alerts to show</p>
         </div>
       ) : (
-        <ScrollArea className="h-[620px]">
+        <ScrollArea className="h-[420px]">
           <div className="divide-y divide-border">
             {sorted.map((alert) => {
               const meta = SEVERITY_META[alert.severity];

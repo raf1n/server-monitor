@@ -63,7 +63,7 @@ export function Pm2Page() {
   const [search, setSearch] = useState("");
   const { currentData: apiProcesses = NO_PROCESSES, isFetching } = useGetProcessesQuery(
     { serverId },
-    { skip: import.meta.env.VITE_API_URL === undefined || !serverId },
+    { skip: !serverId },
   );
 
   const processes = stats?.processes ?? apiProcesses;

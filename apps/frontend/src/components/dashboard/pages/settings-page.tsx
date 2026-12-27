@@ -99,7 +99,7 @@ function SendTestButton(props: SendTestButtonProps) {
         size="sm"
         className="h-7 text-xs"
         aria-label={`Send test to ${props.type}`}
-        disabled={isLoading || import.meta.env.VITE_API_URL === undefined}
+        disabled={isLoading}
         onClick={handleClick}
       >
         {isLoading ? "Sending..." : "Send test"}
@@ -118,9 +118,7 @@ export function SettingsPage() {
   const [scopeServerId, setScopeServerId] = useState<string | undefined>(undefined);
   const seeded = useRef<string | undefined>(undefined);
 
-  const { data: backendSettings } = useGetSettingsQuery(scopeServerId, {
-    skip: import.meta.env.VITE_API_URL === undefined,
-  });
+  const { data: backendSettings } = useGetSettingsQuery(scopeServerId);
 
   useEffect(() => {
     if (!backendSettings || seeded.current === scopeServerId) return;
@@ -135,7 +133,6 @@ export function SettingsPage() {
   };
 
   const handleSave = async () => {
-    if (import.meta.env.VITE_API_URL === undefined) return;
     try {
       await saveSettings({
         settings: toBackendSettings(settings),

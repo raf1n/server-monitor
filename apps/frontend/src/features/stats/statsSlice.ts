@@ -22,9 +22,6 @@ const statsSlice = createSlice({
     setStats(state, action: PayloadAction<ServerStats | null>) {
       state.stats = action.payload;
     },
-    setChartHistory(state, action: PayloadAction<MetricPoint[]>) {
-      state.chartHistory = action.payload;
-    },
     appendToChartHistory(
       state,
       action: PayloadAction<{ point: MetricPoint; range: TimeRange }>,
@@ -54,5 +51,5 @@ const statsSlice = createSlice({
   },
 });
 
-export const { setStats, setChartHistory, appendToChartHistory } = statsSlice.actions;
+export const { setStats, appendToChartHistory } = statsSlice.actions;
 export default statsSlice.reducer;

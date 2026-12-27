@@ -5,13 +5,13 @@ import {
   type FetchArgs,
   type FetchBaseQueryError,
 } from "@reduxjs/toolkit/query/react";
+import { API_URL } from "@/lib/backend";
 import { logoutAction } from "@/store/actions";
 
-const API_HOST: string | undefined = import.meta.env.VITE_API_URL;
 const API_PREFIX = "/api";
 
 const baseQuery = fetchBaseQuery({
-  baseUrl: `${API_HOST ?? ""}${API_PREFIX}`,
+  baseUrl: `${API_URL}${API_PREFIX}`,
   credentials: "include",
   headers: { "Content-Type": "application/json" },
 });

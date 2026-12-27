@@ -60,7 +60,7 @@ pnpm docker:prod:rebuild
 - **ValidationPipe strips unknown properties** (`whitelist: true`). Extra fields in request bodies are silently removed.
 - **`DB_SYNCHRONIZE=true`** in dev/first deploy only. Must be `false` in production.
 - **Agent dev**: uses `tsx watch`. **Agent bundle** for distribution: `cd apps/agent && pnpm bundle` (produces single-file CJS `dist/agent.js` with shebang via esbuild).
-- **Frontend demo mode**: auto-activates if backend is unreachable (mock data from `lib/mock-data.ts`).
+- **Backend address in the dashboard**: always take it from `apps/frontend/src/lib/backend.ts`.
 - **Required env vars** (app fails without): `JWT_SECRET`, `AGENT_API_KEY`, `ADMIN_PASSWORD`, `REDIS_PASSWORD`, `DB_PASSWORD`.
 - **`deploy.sh`** installs and updates the dashboard server. The `web` container (Caddy) serves the frontend with HTTPS, or listens on localhost behind an existing web server. It must never change an existing password in `.env`. `scripts/deploy-test.sh` tests it in CI only. New public backend routes outside `/api` must be added to `apps/frontend/Caddyfile`.
 - **Agent sources**: PM2 is read from the daemon's own socket (`~/.pm2/rpc.sock`), Docker from `/var/run/docker.sock`. Neither needs a command line tool. `pm2Status` and `dockerStatus` say why data is missing, so never report a failed read as an empty list with status `ok`. Container crash alerts fire on `running`→`exited`, except for exit codes 0 and 143.

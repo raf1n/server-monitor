@@ -17,6 +17,7 @@ import {
   useRevokeApiKeyMutation,
 } from "@/features/api-keys/apiKeysApi";
 import { installCommand } from "@/features/api-keys/install-command";
+import { API_URL } from "@/lib/backend";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -85,12 +86,7 @@ export function ApiKeysPage() {
       }).unwrap();
       setGeneratedKey(result.key);
       setCommand(
-        installCommand(
-          import.meta.env.VITE_API_URL || window.location.origin,
-          result.key,
-          serverId,
-          allowLogs,
-        ),
+        installCommand(API_URL || window.location.origin, result.key, serverId, allowLogs),
       );
       setNewKeyLabel("");
       setNewKeyServerId("");

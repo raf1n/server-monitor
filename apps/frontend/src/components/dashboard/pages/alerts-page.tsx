@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, Bell, CheckCheck, CheckCircle2, Info, ShieldAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppSelector } from "@/store";
-import { selectStats, selectStatsLoading } from "@/features/stats/statsSelectors";
+import { selectStatsLoading } from "@/features/stats/statsSelectors";
 import {
   selectAlerts,
   selectAlertsLoading,
@@ -64,9 +64,8 @@ function formatFullDate(ts: number): string {
 }
 
 export function AlertsPage() {
-  const stats = useAppSelector(selectStats);
   const loading = useAppSelector(selectStatsLoading);
-  const apiAlerts = useAppSelector(selectAlerts);
+  const alerts = useAppSelector(selectAlerts);
   const apiLoading = useAppSelector(selectAlertsLoading);
   const error = useAppSelector(selectAlertsError);
   const [acknowledgeAlert] = useAcknowledgeAlertMutation();
@@ -75,31 +74,18 @@ export function AlertsPage() {
   const [severityFilter, setSeverityFilter] = useState<Severity | "all">("all");
   const [showAcknowledged, setShowAcknowledged] = useState(false);
 
-  const hasApi = import.meta.env.VITE_API_URL !== undefined;
-  const sourceAlerts = useMemo(
-    () => (hasApi ? apiAlerts : (stats?.alerts ?? [])),
-    [hasApi, apiAlerts, stats],
-  );
-  const isLiveLoading = loading || apiLoading;
-
   const filtered = useMemo(() => {
     let list =
-      severityFilter === "all"
-        ? sourceAlerts
-        : sourceAlerts.filter((a) => a.severity === severityFilter);
+      severityFilter === "all" ? alerts : alerts.filter((a) => a.severity === severityFilter);
     if (!showAcknowledged) {
       list = list.filter((a) => !a.acknowledged);
     }
     return [...list].sort((a, b) => b.timestamp - a.timestamp);
-  }, [sourceAlerts, severityFilter, showAcknowledged]);
+  }, [alerts, severityFilter, showAcknowledged]);
 
-  const criticalCount = sourceAlerts.filter(
-    (a) => a.severity === "critical" && !a.acknowledged,
-  ).length;
-  const warningCount = sourceAlerts.filter(
-    (a) => a.severity === "warning" && !a.acknowledged,
-  ).length;
-  const unacknowledgedCount = sourceAlerts.filter((a) => !a.acknowledged).length;
+  const criticalCount = alerts.filter((a) => a.severity === "critical" && !a.acknowledged).length;
+  const warningCount = alerts.filter((a) => a.severity === "warning" && !a.acknowledged).length;
+  const unacknowledgedCount = alerts.filter((a) => !a.acknowledged).length;
 
   const severityFilters: Array<{ value: Severity | "all"; label: string; color: string }> = [
     { value: "all", label: "All", color: "" },
@@ -108,7 +94,7 @@ export function AlertsPage() {
     { value: "info", label: "Info", color: "text-primary" },
   ];
 
-  if (isLiveLoading) {
+  if (loading || apiLoading) {
     return (
       <div className="space-y-6">
         <div className="flex flex-col gap-1">
@@ -162,7 +148,7 @@ export function AlertsPage() {
             <Bell className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <p className="text-2xl font-semibold text-foreground">{sourceAlerts.length}</p>
+            <p className="text-2xl font-semibold text-foreground">{alerts.length}</p>
             <p className="text-xs text-muted-foreground">Total Alerts</p>
           </div>
         </Card>
@@ -209,7 +195,7 @@ export function AlertsPage() {
               {showAcknowledged ? "Showing all" : "Unacknowledged only"}
             </Button>
 
-            {hasApi && unacknowledgedCount > 0 && (
+            {unacknowledgedCount > 0 && (
               <Button
                 variant="outline"
                 size="sm"
@@ -287,17 +273,15 @@ export function AlertsPage() {
                         >
                           Pending
                         </Badge>
-                        {hasApi && (
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => acknowledgeAlert(alert.id)}
-                            className="h-7 w-7 p-0"
-                            title="Acknowledge"
-                          >
-                            <CheckCheck className="h-3.5 w-3.5" />
-                          </Button>
-                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => acknowledgeAlert(alert.id)}
+                          className="h-7 w-7 p-0"
+                          title="Acknowledge"
+                        >
+                          <CheckCheck className="h-3.5 w-3.5" />
+                        </Button>
                       </>
                     )}
                   </div>

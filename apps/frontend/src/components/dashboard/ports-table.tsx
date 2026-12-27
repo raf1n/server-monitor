@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Search, Waypoints } from "lucide-react
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -19,7 +18,6 @@ type SortDir = "asc" | "desc";
 
 interface PortsTableProps {
   ports: PortInfo[];
-  loading?: boolean;
   compactMode?: boolean;
 }
 
@@ -29,7 +27,7 @@ function portColor(port: number): string {
   return "text-foreground";
 }
 
-export function PortsTable({ ports, loading = false, compactMode = false }: PortsTableProps) {
+export function PortsTable({ ports, compactMode = false }: PortsTableProps) {
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("localPort");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -87,22 +85,6 @@ export function PortsTable({ ports, loading = false, compactMode = false }: Port
   const privilegedCount = ports.filter((p) => p.localPort < 1024).length;
   const registeredCount = ports.filter((p) => p.localPort >= 1024 && p.localPort < 49152).length;
   const dynamicCount = ports.filter((p) => p.localPort >= 49152).length;
-
-  if (loading) {
-    return (
-      <div className="rounded-lg border border-border bg-card shadow-sm">
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-9 w-48" />
-        </div>
-        <div className="space-y-2 p-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full" />
-          ))}
-        </div>
-      </div>
-    );
-  }
 
   if (ports.length === 0) {
     return null;

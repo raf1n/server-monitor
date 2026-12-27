@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { ServerInfo, ServerStatus } from '@server-monitor/shared';
+import type { ServerInfo } from '@server-monitor/shared';
 import { Repository } from 'typeorm';
 import { AlertEntity } from '../database/entities/alert.entity';
 import { ApiKeyEntity } from '../database/entities/api-key.entity';
@@ -74,7 +74,7 @@ export class ServersService {
       label: server.label ?? undefined,
       disabled: server.disabled,
       host: server.host,
-      status: server.status as ServerStatus,
+      status: server.status === 'online' ? 'online' : 'offline',
       agentIntervalMs: server.intervalMs ?? undefined,
       agentVersion: server.agentVersion,
     }));
