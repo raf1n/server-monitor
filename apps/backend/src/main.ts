@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
+import { setupRequestChecks } from './common/request-origin';
 
 const logger = new Logger('Main');
 
@@ -26,7 +27,7 @@ process.on('unhandledRejection', (reason) => {
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   const configService = app.get(ConfigService);
 
   // Fail hard in production if JWT_SECRET is the dev default
@@ -44,9 +45,10 @@ async function bootstrap() {
     }
   }
 
-  // Reports from servers with many containers and PM2 apps are larger than the 100 KB default.
-  app.useBodyParser('json', { limit: '1mb' });
+  const dashboardOrigin = configService.get<string>('CORS_ORIGIN', 'http://localhost:5173');
+
   app.use(helmet());
+  setupRequestChecks(app, dashboardOrigin);
   app.use(cookieParser());
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
@@ -61,7 +63,7 @@ async function bootstrap() {
   });
 
   app.enableCors({
-    origin: configService.get<string>('CORS_ORIGIN', 'http://localhost:5173'),
+    origin: dashboardOrigin,
     credentials: true,
   });
 

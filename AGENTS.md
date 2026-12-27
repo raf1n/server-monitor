@@ -49,6 +49,8 @@ pnpm docker:prod:rebuild
 - **Quote styles differ intentionally.** Backend Prettier uses `singleQuote: true`; frontend uses `singleQuote: false` (double quotes). Per-app Prettier config, no root config.
 - **`build-info.json` is auto-generated** by `scripts/generate-build-info.mjs` (runs as `predev`/`prebuild` in backend + frontend). Reads `git describe`. Gitignored.
 - **Redis must be running** even in dev — rate limiting (`@nestjs/throttler`) uses Redis storage.
+- **Origin check**: `common/request-origin.ts` refuses changes and WebSocket connections from other sites, and only JSON bodies are read. The login cookie reaches every port of the host name, so it is not proof on its own.
+- **API keys** need a server ID. `ingest-quota.service.ts` limits the MB per hour for each key and server.
 - **Ingest endpoint is outside `/api` prefix**: `POST /ingest` (not `/api/ingest`). Same for `/health`, `/agent.js`, `/install.sh`.
 - **ValidationPipe strips unknown properties** (`whitelist: true`). Extra fields in request bodies are silently removed.
 - **`DB_SYNCHRONIZE=true`** in dev/first deploy only. Must be `false` in production.

@@ -9,7 +9,7 @@ export interface CreateApiKeyResult {
   id: string;
   key: string; // plain text, shown only once
   keyPrefix: string;
-  serverId?: string;
+  serverId: string;
   label?: string;
   createdAt: Date;
 }
@@ -23,7 +23,7 @@ export class ApiKeysService {
     private readonly keyRepo: Repository<ApiKeyEntity>,
   ) {}
 
-  async create(serverId?: string, label?: string): Promise<CreateApiKeyResult> {
+  async create(serverId: string, label?: string): Promise<CreateApiKeyResult> {
     const rawKey = `sm_${crypto.randomBytes(32).toString('hex')}`;
     const keyHash = await bcrypt.hash(rawKey, 10);
     const keyPrefix = rawKey.substring(3, 11);
@@ -31,18 +31,18 @@ export class ApiKeysService {
     const entity = this.keyRepo.create({ keyHash, keyPrefix, serverId, label });
     const saved = await this.keyRepo.save(entity);
 
-    this.logger.log(`API key created: ${keyPrefix}... (server: ${serverId || 'any'})`);
+    this.logger.log(`API key created: ${keyPrefix}... (server: ${serverId})`);
     return {
       id: saved.id,
       key: rawKey,
       keyPrefix: saved.keyPrefix,
-      serverId: saved.serverId,
+      serverId,
       label: saved.label,
       createdAt: saved.createdAt,
     };
   }
 
-  async validate(key: string): Promise<{ valid: boolean; serverId?: string }> {
+  async validate(key: string): Promise<{ id: string; serverId?: string } | null> {
     // Fast path: check by prefix to narrow down candidates
     const prefix = key.substring(3, 11);
     const candidates = await this.keyRepo.find({
@@ -53,11 +53,11 @@ export class ApiKeysService {
       if (await bcrypt.compare(key, candidate.keyHash)) {
         // Update lastUsedAt (fire and forget)
         this.keyRepo.update(candidate.id, { lastUsedAt: new Date() }).catch(() => {});
-        return { valid: true, serverId: candidate.serverId };
+        return { id: candidate.id, serverId: candidate.serverId };
       }
     }
 
-    return { valid: false };
+    return null;
   }
 
   async list(): Promise<Omit<ApiKeyEntity, 'keyHash'>[]> {

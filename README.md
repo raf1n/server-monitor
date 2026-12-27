@@ -78,7 +78,7 @@ It installs Docker if needed, creates all passwords, sets up HTTPS, and prints y
 After logging in, go to **API Keys**, create a key, and paste the command it shows you on the server you want to monitor:
 
 ```bash
-curl -fsSL https://your-domain/install.sh | bash -s -- --api-key <key>
+curl -fsSL https://your-domain/install.sh | bash -s -- --api-key <key> --server-id <id>
 ```
 
 **No root needed.** Run it as the user who runs your PM2 apps. It installs into `~/.server-monitor-agent`, runs as that user, and starts again after a reboot. Node.js is downloaded for the agent if the server has none. The installer sends a first report and tells you what the agent can see.
@@ -262,10 +262,10 @@ Email also needs a mail server, which is set only in `.env`:
 
 Two authentication methods for agents:
 
-1. **Per-server keys** (recommended) — created from the dashboard's API Keys page, optionally scoped to a specific server ID, revocable individually
+1. **Per-server keys** (recommended) — created from the dashboard's API Keys page, each works for one server ID only and can be revoked on its own. Keys made before the server ID was required still work for all servers: replace them
 2. **Master key** — set `AGENT_API_KEY` in `.env`, works for all servers, useful for your own infrastructure
 
-Both can coexist. The ingest endpoint checks the master key first, then per-server keys in the database.
+Both can coexist. The ingest endpoint checks the master key first, then per-server keys in the database. Each key can send up to 100 MB per server per hour; change that with `INGEST_MAX_MB_PER_HOUR`.
 
 ## Alert Thresholds
 

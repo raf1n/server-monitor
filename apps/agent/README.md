@@ -7,7 +7,7 @@ Collects CPU, memory, disk, network, processes, PM2 apps and Docker containers, 
 Create a key on the dashboard's **API Keys** page and paste the command it shows you. Run it as the user who runs your PM2 apps. No root needed.
 
 ```bash
-curl -fsSL https://your-server.com/install.sh | bash -s -- --api-key <key>
+curl -fsSL https://your-server.com/install.sh | bash -s -- --api-key <key> --server-id <id>
 ```
 
 Run it again to update, or with `--uninstall` to remove it. `--help` lists all options.

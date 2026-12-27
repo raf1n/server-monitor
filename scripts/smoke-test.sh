@@ -55,6 +55,16 @@ get metrics/latest | grep -q '"cpu":43' || fail "new report after compression"
 
 curl -sf -X POST "$BASE/api/site-checks" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' \
   -d '{"url":"https://github.com"}' | grep -q '"status":"up".*"certExpiresAt":"20' || fail "website check"
+# Another site can make a logged-in browser send its cookie. That must not be enough.
+status() { curl -s -o /dev/null -w '%{http_code}' -H "Cookie: token=$TOKEN" "$@"; }
+[[ "$(status -X POST "$BASE/api/api-keys" -H 'Origin: https://other.example' -H 'Content-Type: application/json' -d '{"serverId":"a"}')" == 403 ]] || fail "request from another site"
+[[ "$(status -X POST "$BASE/api/api-keys" -d 'serverId=a')" == 400 ]] || fail "web form"
+
+KEY="$(curl -sf -X POST "$BASE/api/api-keys" -H "Cookie: token=$TOKEN" -H 'Content-Type: application/json' \
+  -d '{"serverId":"key-a"}' | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')"
+report_as() { curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/ingest" -H "x-api-key: $KEY" -H 'Content-Type: application/json' -d "{\"serverId\":\"$1\"}"; }
+[[ "$(report_as key-a)" == 202 ]] || fail "report with a server's own key"
+[[ "$(report_as smoke)" == 401 ]] || fail "report with another server's key"
 echo "Smoke test passed"
 
 if [[ $# -gt 0 ]]; then

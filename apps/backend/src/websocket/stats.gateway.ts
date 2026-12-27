@@ -13,6 +13,7 @@ import * as jwt from 'jsonwebtoken';
 import { REDIS_SUBSCRIBER } from '../redis/redis.module';
 import { WsThrottle, WsThrottlerGuard } from './ws-throttler.guard';
 import type Redis from 'ioredis';
+import { isAllowedOrigin } from '../common/request-origin';
 
 interface JwtPayload {
   sub: string;
@@ -108,6 +109,13 @@ export class StatsGateway
   }
 
   handleConnection(client: Socket) {
+    const dashboard = this.configService.get<string>('CORS_ORIGIN', 'http://localhost:5173');
+    if (!isAllowedOrigin(client.handshake.headers, dashboard)) {
+      this.logger.warn(`Client ${client.id} disconnected — opened by another site`);
+      client.disconnect();
+      return;
+    }
+
     // Extract JWT from httpOnly cookie only
     let token: string | undefined;
 

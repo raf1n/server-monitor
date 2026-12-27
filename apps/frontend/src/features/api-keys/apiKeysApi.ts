@@ -17,7 +17,7 @@ const apiKeysApi = apiSlice.injectEndpoints({
       providesTags: ["ApiKeys"],
       keepUnusedDataFor: 0,
     }),
-    createApiKey: build.mutation<{ key: string }, { serverId?: string; label?: string }>({
+    createApiKey: build.mutation<{ key: string }, { serverId: string; label?: string }>({
       query: (body) => ({ url: "/api-keys", method: "POST", body }),
       invalidatesTags: ["ApiKeys"],
     }),

@@ -70,25 +70,30 @@ export function ApiKeysPage() {
   const [newKeyServerId, setNewKeyServerId] = useState("");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [command, setCommand] = useState("");
+  const [createError, setCreateError] = useState("");
+
+  const serverId = newKeyServerId.trim();
 
   const handleCreate = async () => {
+    setCreateError("");
     try {
       const result = await createKey({
         label: newKeyLabel || undefined,
-        serverId: newKeyServerId || undefined,
+        serverId,
       }).unwrap();
       setGeneratedKey(result.key);
       setCommand(
         installCommand(
           import.meta.env.VITE_API_URL || window.location.origin,
           result.key,
-          newKeyServerId || undefined,
+          serverId,
         ),
       );
       setNewKeyLabel("");
       setNewKeyServerId("");
     } catch (err) {
-      console.error("Failed to create key:", err);
+      const message = (err as { data?: { message?: string | string[] } }).data?.message;
+      setCreateError([message ?? "Could not create the key"].flat().join(". "));
     }
   };
 
@@ -125,12 +130,13 @@ export function ApiKeysPage() {
         <div>
           <h2 className="text-2xl font-semibold text-foreground">API Keys</h2>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage agent authentication keys. Each key can be scoped to a specific server.
+            Manage agent authentication keys. Each key works for one server.
           </p>
         </div>
         <Button
           onClick={() => {
             setGeneratedKey(null);
+            setCreateError("");
             setCreateOpen(true);
           }}
           className="gap-2"
@@ -187,6 +193,7 @@ export function ApiKeysPage() {
           <Button
             onClick={() => {
               setGeneratedKey(null);
+              setCreateError("");
               setCreateOpen(true);
             }}
             className="mt-4 gap-2"
@@ -231,7 +238,9 @@ export function ApiKeysPage() {
                         </span>
                       )}
                       {!key.serverId && (
-                        <span className="text-muted-foreground/70">All servers</span>
+                        <span className="text-warning">
+                          All servers — replace with a key per server
+                        </span>
                       )}
                       <span className="flex items-center gap-1">
                         <Clock className="h-3 w-3" /> {formatDate(key.createdAt)}
@@ -274,7 +283,7 @@ export function ApiKeysPage() {
               <DialogHeader>
                 <DialogTitle>Create API Key</DialogTitle>
                 <DialogDescription>
-                  Generate a new key for an agent. Optionally scope it to a specific server.
+                  Generate a new key for an agent. It only works for the server you enter.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-2">
@@ -288,23 +297,29 @@ export function ApiKeysPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="key-server">Server ID (optional)</Label>
+                  <Label htmlFor="key-server">Server ID</Label>
                   <Input
                     id="key-server"
-                    placeholder="e.g. srv-web-01 — leave empty for all servers"
+                    placeholder="e.g. srv-web-01"
                     value={newKeyServerId}
                     onChange={(e) => setNewKeyServerId(e.target.value)}
                   />
                   <p className="text-xs text-muted-foreground">
-                    If set, this key will only accept data from this server ID.
+                    For a server that already reports, use the ID shown on the Servers page. For a
+                    new one, choose any name. Letters, numbers, dots, dashes and underscores.
                   </p>
                 </div>
               </div>
+              {createError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {createError}
+                </p>
+              )}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setCreateOpen(false)}>
                   Cancel
                 </Button>
-                <Button onClick={handleCreate} disabled={creating}>
+                <Button onClick={handleCreate} disabled={creating || !serverId}>
                   {creating ? "Creating..." : "Generate Key"}
                 </Button>
               </DialogFooter>

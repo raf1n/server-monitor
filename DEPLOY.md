@@ -84,7 +84,7 @@ Each agent needs its own API key. There are two ways to authenticate agents:
 ### Per-server keys (recommended)
 
 1. Log in to the dashboard as admin
-2. Go to **API Keys** in the sidebar and click **Create Key**. You can limit it to one server ID.
+2. Go to **API Keys** in the sidebar and click **Create Key**. Enter an ID for the server: the key only works for that one.
 3. Paste the command it shows you on the server to monitor
 
 The command works with and without root. See [Installing agents on servers](README.md#installing-agents-on-servers) for what each way can see, and `--help` for all options.

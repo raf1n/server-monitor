@@ -19,6 +19,7 @@ import { Public } from '../auth/public.decorator';
 import { INGEST_QUEUE } from '../workers/workers.module';
 import { ApiKeysService } from '../api-keys/api-keys.service';
 import { IngestDataDto } from '../dtos/ingest.dto';
+import { IngestQuotaService } from './ingest-quota.service';
 import { buildMetricsIngestJob, MetricsIngestJob } from './ingest.types';
 
 @Public()
@@ -29,6 +30,7 @@ export class IngestController {
     @InjectQueue(INGEST_QUEUE)
     private readonly ingestQueue: Queue<MetricsIngestJob>,
     private readonly apiKeys: ApiKeysService,
+    private readonly quota: IngestQuotaService,
     private readonly configService: ConfigService,
   ) {}
 
@@ -58,18 +60,18 @@ export class IngestController {
       apiKey.length === masterKey.length &&
       timingSafeEqual(Buffer.from(apiKey), Buffer.from(masterKey))
     ) {
-      await this.addMetricsJob(dto, rawBody);
+      await this.addMetricsJob('master', dto, rawBody);
       return { accepted: true };
     }
 
     // Check per-server API keys in database
     const result = await this.apiKeys.validate(apiKey);
-    if (result.valid) {
-      // If key is scoped to a server, verify the data matches
-      if (result.serverId && dto.serverId && dto.serverId !== result.serverId) {
+    if (result) {
+      // Only keys made before the server ID was required can lack one.
+      if (result.serverId && dto.serverId !== result.serverId) {
         throw new UnauthorizedException('API key is not authorized for this server');
       }
-      await this.addMetricsJob(dto, rawBody);
+      await this.addMetricsJob(result.id, dto, rawBody);
       return { accepted: true };
     }
 
@@ -77,10 +79,12 @@ export class IngestController {
   }
 
   private async addMetricsJob(
+    keyId: string,
     dto: { serverId: string } & Partial<Omit<MetricsIngestJob, 'serverId'>>,
     rawBody: Record<string, unknown>,
   ): Promise<void> {
     const job = buildMetricsIngestJob(dto, rawBody);
+    await this.quota.use(keyId, job.serverId, Buffer.byteLength(JSON.stringify(job)));
     await this.ingestQueue.add('metrics', job, {
       jobId: `${job.serverId}|${job.timestamp}`,
       removeOnComplete: { age: 3600 },

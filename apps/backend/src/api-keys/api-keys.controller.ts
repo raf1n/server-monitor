@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { CreateApiKeyDto } from '../dtos/api-keys.dto';
 import { ApiKeysService } from './api-keys.service';
 
 @Controller('api-keys')
@@ -22,7 +23,7 @@ export class ApiKeysController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() body: { serverId?: string; label?: string }) {
+  async create(@Body() body: CreateApiKeyDto) {
     return this.apiKeys.create(body.serverId, body.label);
   }
 
